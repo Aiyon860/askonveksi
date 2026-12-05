@@ -55,6 +55,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       snapshotBankName: true,
       snapshotBankAccountNumber: true,
       snapshotBankAccountHolder: true,
+      snapshotPaymentMethodLabel: true,
       snapshotSignatureName: true,
       snapshotSignatureTitle: true,
       snapshotSignaturePath: true,

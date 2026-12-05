@@ -37,7 +37,7 @@ type PurchaseOrderPdfData = {
   snapshotBusinessEmail: string | null;
   snapshotBusinessAddress: string | null;
   opportunity: { customer: { name: string; companyName: string | null } };
-  items: Array<{ id: string; name: string; pola: string | null; material: string | null; baseColor: string | null; variationColor: string | null; garmentType: GarmentType | null; decorationMethods: string[]; designNotes: string | null; penjahitDeadline: Date | null; sampleQty: number; sampleSize: string | null; productCategory: { name: string } | null }>;
+  items: Array<{ id: string; name: string; pola: string | null; material: string | null; baseColor: string | null; variationColor: string | null; garmentType: GarmentType | null; decorationMethods: string[]; designNotes: string | null; penjahitDeadline: Date | null; sampleQty: number; sampleSize: string | null; sampleSleeve: "PENDEK" | "PANJANG" | null; productCategory: { name: string } | null }>;
   sizes: Array<{ itemId: string; size: string; sleeveLength: "PENDEK" | "PANJANG"; quantity: number }>;
   rosterEntries: Array<{ itemId: string; memberId: string; name: string; jabatan?: string | null; size: string; sleeveLength: "PENDEK" | "PANJANG" }>;
 };
@@ -452,7 +452,7 @@ export async function createPurchaseOrderPdf(
   function drawModelTable(
     rows: Array<{ size: string; sleeveLength: "PENDEK" | "PANJANG"; quantity: number }>,
     note: string | null,
-    sample: { size: string; qty: number } | null = null,
+    sample: { size: string; qty: number; sleeve: "PENDEK" | "PANJANG" | null } | null = null,
   ) {
     // Sampel ikut dihitung di dalam tabel (khusus PDF penjahit): qty sampel ditempel ke sel
     // ukuran sampel, sehingga total lengan di atas dan total NOTE di bawah sama-sama memuatnya.
@@ -461,10 +461,10 @@ export async function createPurchaseOrderPdf(
     const grandTotal = rows.reduce((sum, row) => sum + row.quantity, 0) + sampleQty;
     const quantityFor = (size: string, sleeve: "PENDEK" | "PANJANG") =>
       rows.filter((row) => normalizeSize(row.size) === size && row.sleeveLength === sleeve).reduce((sum, row) => sum + row.quantity, 0);
-    // Sampel masuk ke lengan yang sudah memesan ukuran itu (PENDEK diutamakan) supaya
-    // total per lengan tidak terlihat janggal saat PO hanya memesan satu jenis lengan.
-    const sampleSleeve: "PENDEK" | "PANJANG" | null = sampleSize
-      ? (["PENDEK", "PANJANG"] as const).find((sleeve) => quantityFor(sampleSize, sleeve) > 0) ?? "PENDEK"
+    // Lengan sampel diambil dari pilihan di dialog. Data lama (belum punya pilihan) tetap
+    // ditebak dari lengan yang sudah memesan ukuran itu, dengan PENDEK sebagai fallback.
+    const sampleSleeve: "PENDEK" | "PANJANG" | null = sample && sampleSize
+      ? sample.sleeve ?? (["PENDEK", "PANJANG"] as const).find((sleeve) => quantityFor(sampleSize, sleeve) > 0) ?? "PENDEK"
       : null;
 
     const chunks = chartChunks(rows);
@@ -559,11 +559,11 @@ export async function createPurchaseOrderPdf(
     return item.sampleQty ?? 1;
   }
 
-  /** Sampel untuk size chart: ukuran + qty, hanya pada PDF penjahit. */
+  /** Sampel untuk size chart: ukuran + qty + lengan, hanya pada PDF penjahit. */
   function sampleFor(item: PurchaseOrderPdfItem | undefined) {
     const size = item?.sampleSize?.trim();
     if (variant !== "penjahit" || !size) return null;
-    return { size, qty: item?.sampleQty ?? 1 };
+    return { size, qty: item?.sampleQty ?? 1, sleeve: item?.sampleSleeve ?? null };
   }
 
   /**

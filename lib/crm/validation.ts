@@ -332,6 +332,8 @@ export const invoiceDraftSchema = z.object({
     z.string().trim().regex(/^\d{1,3}(?:\.\d{1,4})?$/, "Persen pajak tidak valid."),
   ),
   notes: optionalText(2000),
+  // Rekening tujuan: label dari Master Metode pembayaran, divalidasi lagi di action.
+  paymentMethodLabel: z.string().trim().max(500).optional(),
   schedule: invoiceScheduleSchema.optional(),
   items: z.array(invoiceItemSchema).min(1, "Minimal satu item invoice.").max(200),
   addons: z.array(invoiceAddonSchema).max(20, "Maksimal 20 add on per invoice.").default([]),

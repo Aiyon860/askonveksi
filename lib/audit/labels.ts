@@ -156,6 +156,8 @@ export const AUDIT_FIELD_LABEL: Record<string, string> = {
   decorationMethods: "Teknik dekorasi",
   orderDate: "Tanggal order",
   sampleSize: "Ukuran sampel",
+  sampleSleeve: "Lengan sampel",
+  paymentMethodLabel: "Rekening tujuan",
   designNotes: "Catatan desain",
   notes: "Catatan",
   deadline: "Deadline produksi",

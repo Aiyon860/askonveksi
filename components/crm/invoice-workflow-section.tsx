@@ -24,6 +24,7 @@ type PurchaseOrder = {
 
 type InvoiceDraftValues = {
   notes: string;
+  paymentMethodLabel?: string;
   /** Jatuh tempo diisi manual pada form draft. */
   dueAt?: string;
   /** Prefill jadwal pembayaran tersimpan (opsional saat simpan, wajib sebelum terbit). */
@@ -77,6 +78,8 @@ type InvoiceWorkflowSectionProps = {
   salesOrderLabel?: string;
   /** Tombol Lihat Kwitansi per pembayaran yang sudah dibayar (tab Invoice pada peluang). */
   receipts?: Array<{ id: string; label: string }>;
+  /** Label rekening aktif dari Data Master → Metode pembayaran. */
+  paymentMethodOptions: string[];
   children: ReactNode;
 };
 
@@ -99,6 +102,7 @@ export function InvoiceWorkflowSection({
   salesOrderHref,
   salesOrderLabel,
   receipts,
+  paymentMethodOptions,
   children,
 }: InvoiceWorkflowSectionProps) {
   const [isCreatingRevision, setIsCreatingRevision] = useState(false);
@@ -204,6 +208,7 @@ export function InvoiceWorkflowSection({
           hideSubmit
           onReadyChange={setIsFormReady}
           onPendingChange={setIsSaving}
+          paymentMethodOptions={paymentMethodOptions}
         />
       ) : (
         children

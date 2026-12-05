@@ -824,8 +824,10 @@ model PurchaseOrderItem {
   // Sprint 11 (R3): deadline penjahit per produk.
   penjahitDeadline   DateTime?                 @db.Date
   // Sampel per produk: hanya dipakai PDF penjahit (baris NOTE); qty selalu minimal 1.
+  // sampleSleeve menentukan baris PENDEK/PANJANG yang menerima qty sampel di size chart.
   sampleQty          Int                       @default(1)
   sampleSize         String?                   @db.VarChar(40)
+  sampleSleeve       SleeveLength?
   // Legacy: desain penjahit tunggal (maks 1 gambar). Data baru disimpan di PurchaseOrderItemDesign.
   penjahitDesignPath String?                   @db.VarChar(500)
   penjahitDesignName String?                   @db.VarChar(255)
@@ -938,6 +940,9 @@ model Invoice {
   snapshotBankName          String?                 @db.VarChar(120)
   snapshotBankAccountNumber String?                 @db.VarChar(60)
   snapshotBankAccountHolder String?                 @db.VarChar(160)
+  // Rekening tujuan dipilih per invoice dan di-snapshot saat draft disimpan, supaya
+  // invoice terbit tidak ikut berubah saat daftar rekening di master diedit.
+  snapshotPaymentMethodLabel String?                @db.VarChar(500)
   snapshotSignatureName     String?                 @db.VarChar(160)
   snapshotSignatureTitle    String?                 @db.VarChar(120)
   snapshotSignaturePath     String?                 @db.VarChar(500)

@@ -1944,7 +1944,7 @@ test("pratinjau roster mengisi matriks otomatis", async () => {
   assert.match(formSource, /Tambah produk/);
 });
 
-test("upload desain per produk menunggu deposit hanya bila PO memerlukannya", async () => {
+test("upload desain per produk tidak terikat deposit", async () => {
   const designSource = await readFile(new URL("../app/actions/design.ts", import.meta.url), "utf8");
   const agreementSource = await readFile(new URL("../components/crm/purchase-order-agreement-action.tsx", import.meta.url), "utf8");
   const formSource = await readFile(new URL("../components/crm/purchase-order-form.tsx", import.meta.url), "utf8");
@@ -1953,19 +1953,18 @@ test("upload desain per produk menunggu deposit hanya bila PO memerlukannya", as
   const invoiceFormSource = await readFile(new URL("../components/crm/invoice-form.tsx", import.meta.url), "utf8");
   assert.match(invoiceFormSource, /NativeSelectOption value="DP">DP</);
   assert.match(invoiceFormSource, /scheduleKind === "DEPOSIT" \? <NativeSelectOption value="DEPOSIT">Deposit \(data lama\)</);
-  // Upload desain hanya menunggu deposit bila PO mencentang "Perlu deposit".
-  assert.match(designSource, /assertDepositSettled\(task\.purchaseOrder, actor\.role\)/);
-  assert.match(designSource, /if \(!purchaseOrder\.depositRequired \|\| purchaseOrder\.deposit \|\| hasRole\(role, GATE_OVERRIDE_ROLES\)\) return;/);
-  assert.match(designSource, /Deposit desain belum dibayar\. Isi Deposit pada tab PO terlebih dahulu\./);
-  // Upload desain hanya punya satu pintu: form Edit PO (tanpa dialog terpisah di tab PO).
+  // Upload desain customer tidak terikat deposit, baik di form buat PO maupun Edit PO.
+  assert.doesNotMatch(designSource, /assertDepositSettled/);
+  assert.doesNotMatch(designSource, /Deposit desain belum dibayar/);
+  // Upload desain tanpa dialog terpisah: lewat form buat PO atau form Edit PO.
   assert.match(designSource, /designFiles-\$\{itemId\}/);
   assert.match(designSource, /notes-\$\{itemId\}/);
   assert.doesNotMatch(agreementSource, /uploadDesignRevisionAction/);
   assert.doesNotMatch(agreementSource, /designFiles-/);
   assert.match(formSource, /name={`designFiles-\$\{item\.key\}`}/);
-  // Gate deposit desain tetap dicek server walau unggahan datang dari form edit PO.
-  assert.match(crmActionSource, /if \(revisionDesignUploads\.length && source\.depositRequired && !source\.deposit && !hasRole\(actor\.role, GATE_OVERRIDE_ROLES\)\)/);
-  assert.match(crmActionSource, /Deposit desain belum dibayar\. Isi Deposit pada tab PO terlebih dahulu\./);
+  // Revisi PO juga tidak meminta deposit sebelum mengunggah desain.
+  assert.doesNotMatch(crmActionSource, /revisionDesignUploads\.length && source\.depositRequired/);
+  assert.doesNotMatch(crmActionSource, /Deposit desain belum dibayar/);
   // Setelah ada desain, tombol unggah berubah menjadi "Ubah Desain".
   assert.match(formSource, /item\.designs\?\.length \? "Ubah Desain" : "Upload Desain"/);
   assert.match(agreementSource, /Kirim 1 set PDF/);
@@ -2080,9 +2079,9 @@ test("deposit PO: kolom tabel, tombol Isi Deposit, dan alur Upload Desain lalu K
   assert.match(actionSource, /export async function recordPurchaseOrderDepositAction/);
   assert.match(actionSource, /Deposit hanya dapat diubah saat PO masih draft/);
 
-  // Alur berurutan: desain diunggah dari Edit PO (satu pintu), lalu Kirim PDF dan Sepakati.
+  // Alur berurutan: desain bisa diunggah saat buat PO atau lewat Edit PO, lalu Kirim PDF dan Sepakati.
   assert.doesNotMatch(agreementSource, /uploadDesignRevisionAction/);
-  assert.match(actionSource, /revisionDesignUploads\.length && source\.depositRequired/);
+  assert.doesNotMatch(actionSource, /revisionDesignUploads\.length && source\.depositRequired/);
   assert.match(agreementSource, /const designUploaded = designItemCount > 0 && designUploadedCount === designItemCount/);
   assert.match(agreementSource, /const canSendPdf = designUploaded;/);
   assert.match(agreementSource, /disabled=\{!canSendPdf \|\| undefined\}/);

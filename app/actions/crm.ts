@@ -21,6 +21,7 @@ import { formatPurchaseOrderRevisionNo, nextCustomerNo, nextOpportunityNo, nextI
 import { productCostSeeds } from "@/lib/finance/project-products";
 import { parseRosterFile, type ImportedRosterRow } from "@/lib/crm/roster-import";
 import { findGarmentSizeByName, normalizeGarmentSizeName } from "@/lib/crm/size-aliases";
+import { getInvoicePaymentMethodOptions } from "@/lib/master-data";
 import {
   rearmCustomerRemindersAfterLost,
   restoreCustomerRemindersAfterCancellation,
@@ -344,6 +345,7 @@ async function invoiceSnapshot(tx: Tx, invoiceId: string): Promise<DocumentSnaps
       total: true,
       dueAt: true,
       notes: true,
+      snapshotPaymentMethodLabel: true,
       issuedAt: true,
       purchaseOrder: { select: { purchaseOrderNo: true } },
       items: { orderBy: { position: "asc" }, select: { productName: true, size: true, quantity: true } },
@@ -376,6 +378,7 @@ async function invoiceSnapshot(tx: Tx, invoiceId: string): Promise<DocumentSnaps
     total: formatCurrency(invoice.total),
     dueAt: invoice.dueAt ? formatDate(invoice.dueAt) : null,
     notes: invoice.notes ?? null,
+    paymentMethodLabel: invoice.snapshotPaymentMethodLabel,
     paymentSchedule: paymentScheduleText(invoice.pendingPayment),
     issuedAt: invoice.issuedAt ? formatDate(invoice.issuedAt, true) : null,
   };
@@ -512,10 +515,19 @@ function invoiceInput(formData: FormData) {
     discountNominal: formValue(formData, "discountNominal") || "0",
     taxPercent: formValue(formData, "taxPercent") || "0",
     notes: formValue(formData, "notes"),
+    paymentMethodLabel: formValue(formData, "paymentMethodLabel") || undefined,
     schedule,
     items,
     addons,
   };
+}
+
+/** Label rekening harus masih ada di master metode pembayaran yang aktif & berdeskripsi. */
+async function invoicePaymentMethodLabel(label: string | undefined) {
+  if (!label) return null;
+  const options = await getInvoicePaymentMethodOptions();
+  if (!options.includes(label)) throw new UserFacingError("Rekening tujuan tidak ditemukan di master metode pembayaran.");
+  return label;
 }
 
 function purchaseOrderInput(formData: FormData) {
@@ -750,6 +762,66 @@ async function preparePoItems(formData: FormData, items: ParsedPoItem[]) {
     itemId: randomUUID(),
     fileRoster: await importedPurchaseOrderRoster(formData, `item-${index}-rosterFile`, item.rosterMode),
   })));
+}
+
+type PoDesignUpload = {
+  position: number;
+  attachments: Array<{ bytes: Uint8Array; path: string; originalName: string; contentType: DesignImageMime; sizeBytes: number }>;
+};
+
+/** Validasi & unggah desain customer dari form PO — dipakai saat buat PO dan revisi PO. */
+async function preparePoDesignUploads(formData: FormData, items: ParsedPoItem[], purchaseOrderId: string) {
+  const uploads: PoDesignUpload[] = [];
+  for (const [position, item] of items.entries()) {
+    const files = formData.getAll(`designFiles-${item.key}`).filter((value): value is File => value instanceof File && value.size > 0);
+    if (!files.length) continue;
+    if (files.length > DESIGN_UPLOAD_MAX_FILES) throw new UserFacingError(`Maksimal ${DESIGN_UPLOAD_MAX_FILES} gambar desain customer per produk.`);
+    const attachments: PoDesignUpload["attachments"] = [];
+    for (const file of files) {
+      if (file.size > DESIGN_UPLOAD_MAX_BYTES) throw new UserFacingError(`Setiap gambar desain maksimal 5 MB (${file.name}).`);
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const contentType = designImageContentType(file.name, bytes);
+      if (!contentType) throw new UserFacingError(designImageRejection(file.name));
+      attachments.push({
+        bytes,
+        path: `design/${purchaseOrderId}/${randomUUID()}.${designImageExtensionFor(contentType)}`,
+        originalName: file.name.slice(0, 255),
+        contentType,
+        sizeBytes: file.size,
+      });
+    }
+    uploads.push({ position, attachments });
+  }
+  if (!uploads.length) return { uploads, uploadedDesignPaths: [] as string[] };
+  const storage = erpStorage(PO_DESIGNS_BUCKET);
+  const uploadedDesignPaths: string[] = [];
+  for (const attachment of uploads.flatMap((upload) => upload.attachments)) {
+    const { error } = await storage.upload(attachment.path, attachment.bytes, { contentType: attachment.contentType, upsert: false });
+    if (error) {
+      console.error("Gagal mengunggah desain customer PO.", { path: attachment.path, sizeBytes: attachment.bytes.length, status: error.status, statusCode: error.statusCode, message: error.message });
+      if (uploadedDesignPaths.length) await storage.remove(uploadedDesignPaths);
+      throw new UserFacingError("File desain belum dapat disimpan.");
+    }
+    uploadedDesignPaths.push(attachment.path);
+  }
+  return { uploads, uploadedDesignPaths };
+}
+
+/** Versi 1 tiap produk yang mendapat file baru saat PO dibuat. */
+function poDesignRevisionData(uploads: PoDesignUpload[], preparedItems: Array<{ itemId: string }>, createdById: string) {
+  return uploads.flatMap((upload) => {
+    const item = preparedItems[upload.position];
+    if (!item) return [];
+    return [{
+      itemId: item.itemId,
+      revision: 1,
+      notes: null,
+      createdById,
+      attachments: {
+        create: upload.attachments.map(({ path, originalName, contentType, sizeBytes }) => ({ path, originalName, contentType, sizeBytes })),
+      },
+    }];
+  });
 }
 
 function calculateInvoiceForPurchaseOrder(
@@ -1989,6 +2061,7 @@ export async function createPurchaseOrderDraftAction(_prevState: FormActionState
     const rows = await preparePurchaseOrderRows(prisma, preparedItems);
     timer.mark("rows");
     const allDecorationMethods = [...new Set(preparedItems.flatMap((item) => item.decorationMethods))];
+    const { uploads: draftDesignUploads, uploadedDesignPaths } = await preparePoDesignUploads(formData, parsed.data.items, purchaseOrderId);
     await prisma.$transaction(async (tx) => {
         const opportunity = await tx.opportunity.findUnique({
           where: { id: parsed.data.opportunityId },
@@ -2030,7 +2103,12 @@ export async function createPurchaseOrderDraftAction(_prevState: FormActionState
             notes: parsed.data.notes,
             deadline: optionalDate(parsed.data.deadline),
             depositRequired: parsed.data.depositRequired,
-            designTask: { create: { deadline: optionalDate(parsed.data.designDeadline)! } },
+            designTask: {
+              create: {
+                deadline: optionalDate(parsed.data.designDeadline)!,
+                revisions: { create: poDesignRevisionData(draftDesignUploads, preparedItems, actor.id) },
+              },
+            },
             createdById: actor.id,
             items: {
               create: preparedItems.map((item, position) => ({
@@ -2056,7 +2134,10 @@ export async function createPurchaseOrderDraftAction(_prevState: FormActionState
         await audit(tx, actor, "PurchaseOrder", created.id, "PURCHASE_ORDER_DRAFT_CREATED", [
           "garmentType", "productCategoryId", "productName", "instansi", "material", "baseColor", "variationColor", "decorationMethods", "orderDate", "sampleSize", "designNotes", "notes", "deadline", "designDeadline", "depositRequired", "items", "sizes", "roster",
         ], { opportunityId: parsed.data.opportunityId }, diffSnapshots({}, snapshot));
-    }, DOCUMENT_DRAFT_TRANSACTION_OPTIONS);
+    }, DOCUMENT_DRAFT_TRANSACTION_OPTIONS).catch(async (error) => {
+      if (uploadedDesignPaths.length) await erpStorage(PO_DESIGNS_BUCKET).remove(uploadedDesignPaths);
+      throw error;
+    });
     timer.mark("transaction");
 
     revalidatePath("/crm");
@@ -2122,6 +2203,7 @@ export async function updatePurchaseOrderDraftAction(_prevState: FormActionState
             penjahitDeadline: true,
             sampleQty: true,
             sampleSize: true,
+            sampleSleeve: true,
             designs: { orderBy: { position: "asc" }, select: { position: true, path: true, originalName: true, contentType: true, sizeBytes: true } },
           },
         });
@@ -2141,6 +2223,7 @@ export async function updatePurchaseOrderDraftAction(_prevState: FormActionState
             penjahitDeadline: previousItems[position]?.penjahitDeadline ?? null,
             sampleQty: previousItems[position]?.sampleQty ?? 1,
             sampleSize: previousItems[position]?.sampleSize ?? null,
+            sampleSleeve: previousItems[position]?.sampleSleeve ?? null,
             productCategoryId: itemCategories[position]?.productCategoryId ?? null,
             garmentType: itemCategories[position]?.garmentType ?? category.garmentType,
             decorationMethods: [...new Set(item.decorationMethods)],
@@ -2340,7 +2423,8 @@ export async function recordPurchaseOrderDepositAction(_prevState: CrmActionStat
  * Aksi terpisah dari form PO supaya data customer tidak ikut tersentuh dan alur
  * revisi PO tidak terpicu.
  * Kunci form per item: `deadline-<itemId>` ("" = kosong), `designs-<itemId>` (0..n file),
- * `sampleQty-<itemId>` (minimal 1, default 1), `sampleSize-<itemId>` (wajib, maks 40 karakter).
+ * `sampleQty-<itemId>` (minimal 1, default 1), `sampleSize-<itemId>` (wajib, maks 40 karakter),
+ * `sampleSleeve-<itemId>` (wajib: PENDEK|PANJANG, menentukan baris tabel ukuran PDF penjahit).
  * Hapus per gambar: `removeDesign-<designId>` = "1".
  */
 const PENJAHIT_DESIGN_MAX_PER_ITEM = 10;
@@ -2396,6 +2480,7 @@ export async function savePenjahitPlanAction(_prevState: CrmActionState, formDat
     const deadlines = new Map<string, Date | null>();
     const sampleQtys = new Map<string, number>();
     const sampleSizes = new Map<string, string | null>();
+    const sampleSleeves = new Map<string, "PENDEK" | "PANJANG">();
     const uploads: PenjahitDesignUpload[] = [];
     // Desain yang dihapus per id (bukan per item) karena satu item boleh punya banyak gambar.
     const removals: Array<{ designId: string; itemId: string; oldPath: string }> = [];
@@ -2419,6 +2504,9 @@ export async function savePenjahitPlanAction(_prevState: CrmActionState, formDat
         if (!size) throw new UserFacingError(`Ukuran sample ${item.name} wajib diisi.`);
         sampleSizes.set(item.id, size);
       }
+      const rawSampleSleeve = formData.get(`sampleSleeve-${item.id}`);
+      if (rawSampleSleeve === "PENDEK" || rawSampleSleeve === "PANJANG") sampleSleeves.set(item.id, rawSampleSleeve);
+      else throw new UserFacingError(`Lengan sample ${item.name} wajib dipilih.`);
 
       const files = formData.getAll(`designs-${item.id}`).filter((entry): entry is File => entry instanceof File && entry.size > 0);
       const existing = designsByItem.get(item.id) ?? [];
@@ -2442,7 +2530,7 @@ export async function savePenjahitPlanAction(_prevState: CrmActionState, formDat
       }
       for (const file of files) uploads.push(await preparePenjahitDesign(file, item.id));
     }
-    if (!deadlines.size && !sampleQtys.size && !sampleSizes.size && !uploads.length && !removals.length && !legacyRemovals.length) throw new UserFacingError("Tidak ada perubahan untuk disimpan.");
+    if (!deadlines.size && !sampleQtys.size && !sampleSizes.size && !sampleSleeves.size && !uploads.length && !removals.length && !legacyRemovals.length) throw new UserFacingError("Tidak ada perubahan untuk disimpan.");
 
     const storage = erpStorage(PO_DESIGNS_BUCKET);
     try {
@@ -2481,6 +2569,7 @@ export async function savePenjahitPlanAction(_prevState: CrmActionState, formDat
           const hasDeadline = deadlines.has(item.id);
           const hasSampleQty = sampleQtys.has(item.id);
           const hasSampleSize = sampleSizes.has(item.id);
+          const hasSampleSleeve = sampleSleeves.has(item.id);
           const uploadedHere = uploads.filter((upload) => upload.itemId === item.id);
           const removedLegacy = legacyRemovals.some((removal) => removal.itemId === item.id)
             || removals.some((removal) => removal.itemId === item.id && removal.oldPath === item.penjahitDesignPath);
@@ -2495,22 +2584,24 @@ export async function savePenjahitPlanAction(_prevState: CrmActionState, formDat
             : removedLegacy
               ? { penjahitDesignPath: null, penjahitDesignName: null, penjahitDesignType: null }
               : {};
-          if (!hasDeadline && !hasSampleQty && !hasSampleSize && !uploadedHere.length && !removedLegacy) continue;
+          if (!hasDeadline && !hasSampleQty && !hasSampleSize && !hasSampleSleeve && !uploadedHere.length && !removedLegacy) continue;
           await tx.purchaseOrderItem.update({
             where: { id: item.id },
             data: {
               ...(hasDeadline ? { penjahitDeadline: deadlines.get(item.id) ?? null } : {}),
               ...(hasSampleQty ? { sampleQty: sampleQtys.get(item.id)! } : {}),
               ...(hasSampleSize ? { sampleSize: sampleSizes.get(item.id) ?? null } : {}),
+              ...(hasSampleSleeve ? { sampleSleeve: sampleSleeves.get(item.id)! } : {}),
               ...designFields,
             },
           });
         }
-        await audit(tx, actor, "PurchaseOrder", purchaseOrder.id, "PENJAHIT_PLAN_UPDATED", ["penjahitDeadline", "sampleQty", "sampleSize", "penjahitDesign"], {
+        await audit(tx, actor, "PurchaseOrder", purchaseOrder.id, "PENJAHIT_PLAN_UPDATED", ["penjahitDeadline", "sampleQty", "sampleSize", "sampleSleeve", "penjahitDesign"], {
           purchaseOrderNo: purchaseOrder.purchaseOrderNo,
           deadlineCount: deadlines.size,
           sampleQtyCount: sampleQtys.size,
           sampleSizeCount: sampleSizes.size,
+          sampleSleeveCount: sampleSleeves.size,
           uploadCount: uploads.length,
           removalCount: removals.length + legacyRemovals.length,
         });
@@ -2623,41 +2714,8 @@ export async function createPurchaseOrderRevisionAction(_prevState: FormActionSt
     const allDecorationMethods = [...new Set(preparedItems.flatMap((item) => item.decorationMethods))];
     // Desain customer yang diganti dari form revisi: divalidasi & diunggah sebelum transaksi,
     // lalu ditempelkan sebagai versi berikutnya pada tugas desain PO revisi.
-    type RevisionDesignAttachment = { bytes: Uint8Array; path: string; originalName: string; contentType: DesignImageMime; sizeBytes: number };
-    const revisionDesignUploads: Array<{ position: number; attachments: RevisionDesignAttachment[] }> = [];
-    for (const [position, item] of parsed.data.items.entries()) {
-      const files = formData.getAll(`designFiles-${item.key}`).filter((value): value is File => value instanceof File && value.size > 0);
-      if (!files.length) continue;
-      if (files.length > DESIGN_UPLOAD_MAX_FILES) throw new UserFacingError(`Maksimal ${DESIGN_UPLOAD_MAX_FILES} gambar desain customer per produk.`);
-      const attachments: RevisionDesignAttachment[] = [];
-      for (const file of files) {
-        if (file.size > DESIGN_UPLOAD_MAX_BYTES) throw new UserFacingError(`Setiap gambar desain maksimal 5 MB (${file.name}).`);
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        const contentType = designImageContentType(file.name, bytes);
-        if (!contentType) throw new UserFacingError(designImageRejection(file.name));
-        attachments.push({
-          bytes,
-          path: `design/${purchaseOrderId}/${randomUUID()}.${designImageExtensionFor(contentType)}`,
-          originalName: file.name.slice(0, 255),
-          contentType,
-          sizeBytes: file.size,
-        });
-      }
-      revisionDesignUploads.push({ position, attachments });
-    }
+    const { uploads: revisionDesignUploads, uploadedDesignPaths } = await preparePoDesignUploads(formData, parsed.data.items, purchaseOrderId);
     const designStorage = revisionDesignUploads.length ? erpStorage(PO_DESIGNS_BUCKET) : null;
-    const uploadedDesignPaths: string[] = [];
-    if (designStorage) {
-      for (const attachment of revisionDesignUploads.flatMap((upload) => upload.attachments)) {
-        const { error } = await designStorage.upload(attachment.path, attachment.bytes, { contentType: attachment.contentType, upsert: false });
-        if (error) {
-          console.error("Gagal mengunggah desain customer dari revisi PO.", { path: attachment.path, sizeBytes: attachment.bytes.length, status: error.status, statusCode: error.statusCode, message: error.message });
-          if (uploadedDesignPaths.length) await designStorage.remove(uploadedDesignPaths);
-          throw new UserFacingError("File desain belum dapat disimpan.");
-        }
-        uploadedDesignPaths.push(attachment.path);
-      }
-    }
     let opportunityId: { opportunityId: string; replacedCancelled: boolean };
     try {
       opportunityId = await prisma.$transaction(async (tx) => {
@@ -2682,6 +2740,7 @@ export async function createPurchaseOrderRevisionAction(_prevState: FormActionSt
                 penjahitDeadline: true,
                 sampleQty: true,
                 sampleSize: true,
+                sampleSleeve: true,
                 designs: { orderBy: { position: "asc" }, select: { position: true, path: true, originalName: true, contentType: true, sizeBytes: true } },
               },
             },
@@ -2735,10 +2794,6 @@ export async function createPurchaseOrderRevisionAction(_prevState: FormActionSt
           if (downstream) throw new UserFacingError(`Sales Order ${downstream.salesOrderNo} sudah terbentuk. Batalkan Sales Order terlebih dahulu sebelum merevisi PO yang disepakati.`);
           if (source.opportunity.invoices.some((invoice) => invoice.status === "ISSUED")) throw new UserFacingError("Masih ada invoice terbit. Batalkan invoice tersebut terlebih dahulu sebelum merevisi PO yang disepakati.");
           if (source.opportunity.invoices.length) throw new UserFacingError("Selesaikan invoice draft sebelum membuat revisi PO.");
-        }
-        // Gate deposit desain tetap berlaku walau unggahan datang dari form edit PO.
-        if (revisionDesignUploads.length && source.depositRequired && !source.deposit && !hasRole(actor.role, GATE_OVERRIDE_ROLES)) {
-          throw new UserFacingError("Deposit desain belum dibayar. Isi Deposit pada tab PO terlebih dahulu.");
         }
         const category = await resolveProductCategory(tx, parsed.data.productCategoryId, parsed.data.garmentType);
         const itemCategories = await Promise.all(preparedItems.map((item) => resolveProductCategory(tx, item.productCategoryId, category.garmentType)));
@@ -2834,6 +2889,7 @@ export async function createPurchaseOrderRevisionAction(_prevState: FormActionSt
                 penjahitDeadline: source.items[position]?.penjahitDeadline ?? null,
                 sampleQty: source.items[position]?.sampleQty ?? 1,
                 sampleSize: source.items[position]?.sampleSize ?? null,
+                sampleSleeve: source.items[position]?.sampleSleeve ?? null,
                 productCategoryId: itemCategories[position]?.productCategoryId ?? null,
                 garmentType: itemCategories[position]?.garmentType ?? category.garmentType,
                 decorationMethods: [...new Set(item.decorationMethods)],
@@ -2980,6 +3036,7 @@ export async function createInvoiceDraftAction(_prevState: FormActionState, form
         if (!purchaseOrder) throw new UserFacingError("PO Disepakati tidak ditemukan.");
         const calculated = calculateInvoiceForPurchaseOrder(purchaseOrder, parsed.data.items, { type: parsed.data.discountType, percent: parsed.data.discountPercent, nominal: parsed.data.discountNominal }, parsed.data.taxPercent, parsed.data.addons);
         const business = await tx.businessProfile.findFirst({ where: {} });
+        const paymentMethodLabel = await invoicePaymentMethodLabel(parsed.data.paymentMethodLabel);
 
         const aggregate = await tx.invoice.aggregate({ where: { opportunityId: opportunity.id }, _max: { revision: true } });
         const created = await tx.invoice.create({
@@ -3012,6 +3069,7 @@ export async function createInvoiceDraftAction(_prevState: FormActionState, form
             total: calculated.total,
             dueAt: optionalDate(parsed.data.dueAt),
             notes: parsed.data.notes ?? business?.invoiceNotes,
+            snapshotPaymentMethodLabel: paymentMethodLabel,
             createdById: actor.id,
             items: { create: calculated.items },
             ...(calculated.addons.length ? { addons: { create: calculated.addons } } : {}),
@@ -3029,7 +3087,7 @@ export async function createInvoiceDraftAction(_prevState: FormActionState, form
         }
         const snapshot = await invoiceSnapshot(tx, created.id);
         await audit(tx, actor, "Invoice", created.id, "INVOICE_DRAFT_CREATED", [
-          "purchaseOrderId", "items", "addons", "discountType", "discountValue", "subtotal", "totalDiscount", "taxPercent", "taxAmount", "total", "dueAt", "notes",
+          "purchaseOrderId", "items", "addons", "discountType", "discountValue", "subtotal", "totalDiscount", "taxPercent", "taxAmount", "total", "dueAt", "notes", "paymentMethodLabel",
         ], { opportunityId: opportunity.id }, diffSnapshots({}, snapshot));
         return created;
       },
@@ -3068,6 +3126,7 @@ export async function updateInvoiceDraftAction(_prevState: FormActionState, form
     });
     if (!purchaseOrder) throw new UserFacingError("PO Disepakati tidak ditemukan.");
     const calculated = calculateInvoiceForPurchaseOrder(purchaseOrder, parsed.data.items, { type: parsed.data.discountType, percent: parsed.data.discountPercent, nominal: parsed.data.discountNominal }, parsed.data.taxPercent, parsed.data.addons);
+    const paymentMethodLabel = await invoicePaymentMethodLabel(parsed.data.paymentMethodLabel);
     timer.mark("calculate");
 
     await prisma.$transaction(
@@ -3087,6 +3146,7 @@ export async function updateInvoiceDraftAction(_prevState: FormActionState, form
             total: calculated.total,
             dueAt: optionalDate(parsed.data.dueAt),
             notes: parsed.data.notes,
+            snapshotPaymentMethodLabel: paymentMethodLabel,
             version: { increment: 1 },
           },
         });
@@ -3101,7 +3161,7 @@ export async function updateInvoiceDraftAction(_prevState: FormActionState, form
         }
         const afterSnapshot = await invoiceSnapshot(tx, invoiceId);
         await audit(tx, actor, "Invoice", invoiceId, "INVOICE_DRAFT_UPDATED", [
-          "purchaseOrderId", "items", "addons", "discountType", "discountValue", "subtotal", "totalDiscount", "taxPercent", "taxAmount", "total", "dueAt", "notes",
+          "purchaseOrderId", "items", "addons", "discountType", "discountValue", "subtotal", "totalDiscount", "taxPercent", "taxAmount", "total", "dueAt", "notes", "paymentMethodLabel",
         ], undefined, diffSnapshots(beforeSnapshot, afterSnapshot));
       },
       DOCUMENT_DRAFT_TRANSACTION_OPTIONS,
@@ -3244,6 +3304,7 @@ export async function createInvoiceRevisionAction(_prevState: FormActionState, f
     if (!sourceInvoiceId.success) throw new UserFacingError(firstValidationMessage(sourceInvoiceId.error));
     const parsed = invoiceDraftSchema.safeParse(invoiceInput(formData));
     if (!parsed.success) throw new UserFacingError(firstValidationMessage(parsed.error));
+    const paymentMethodLabel = await invoicePaymentMethodLabel(parsed.data.paymentMethodLabel);
 
     const opportunityId = await getPrismaClient().$transaction(
       async (tx) => {
@@ -3399,6 +3460,7 @@ export async function createInvoiceRevisionAction(_prevState: FormActionState, f
             total: calculated.total,
             dueAt: optionalDate(parsed.data.dueAt),
             notes: parsed.data.notes,
+            snapshotPaymentMethodLabel: paymentMethodLabel,
             createdById: actor.id,
             items: { create: calculated.items },
             ...(calculated.addons.length ? { addons: { create: calculated.addons } } : {}),
@@ -3416,7 +3478,7 @@ export async function createInvoiceRevisionAction(_prevState: FormActionState, f
         }
         const snapshot = await invoiceSnapshot(tx, created.id);
         await audit(tx, actor, "Invoice", created.id, "INVOICE_REVISION_CREATED", [
-          "revision", "purchaseOrderId", "items", "addons", "discountType", "discountValue", "subtotal", "totalDiscount", "taxPercent", "taxAmount", "total", "dueAt", "notes",
+          "revision", "purchaseOrderId", "items", "addons", "discountType", "discountValue", "subtotal", "totalDiscount", "taxPercent", "taxAmount", "total", "dueAt", "notes", "paymentMethodLabel",
         ], { sourceInvoiceId: source.id }, diffSnapshots(sourceSnapshot, snapshot));
         return source.opportunityId;
       },

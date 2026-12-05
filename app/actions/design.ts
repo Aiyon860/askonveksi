@@ -4,8 +4,8 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath, revalidateTag } from "next/cache";
 
 import { flashMessagePath, UserFacingError, runRedirectingAction } from "@/lib/actions/response";
-import { CRM_OPERATOR_ROLES, DESIGN_UPLOADER_ROLES, GATE_OVERRIDE_ROLES, hasRole } from "@/lib/auth/permissions";
-import { requireActor, type Actor } from "@/lib/auth/session";
+import { CRM_OPERATOR_ROLES, DESIGN_UPLOADER_ROLES } from "@/lib/auth/permissions";
+import { requireActor } from "@/lib/auth/session";
 import { auditFieldLabel } from "@/lib/audit/labels";
 import { DESIGN_REVISION_LIMIT } from "@/lib/crm/constants";
 import { entityIdSchema, purchaseOrderIdSchema } from "@/lib/crm/validation";
@@ -36,15 +36,6 @@ function latestRevisionByItem(revisions: Array<{ itemId: string; revision: numbe
 
 function uploadedFiles(formData: FormData, itemId: string) {
   return formData.getAll(`designFiles-${itemId}`).filter((value): value is File => value instanceof File && value.size > 0);
-}
-
-/**
- * Deposit hanya mengunci Upload Desain bila PO mencentang "Perlu deposit".
- * PO tanpa deposit sudah boleh diunggah kapan saja.
- */
-function assertDepositSettled(purchaseOrder: { depositRequired: boolean; deposit: { id: string } | null }, role: Actor["role"]) {
-  if (!purchaseOrder.depositRequired || purchaseOrder.deposit || hasRole(role, GATE_OVERRIDE_ROLES)) return;
-  throw new UserFacingError("Deposit desain belum dibayar. Isi Deposit pada tab PO terlebih dahulu.");
 }
 
 function revisionNotes(formData: FormData, itemId: string) {
@@ -101,9 +92,6 @@ export async function uploadDesignRevisionAction(formData: FormData) {
             status: true,
             opportunityId: true,
             productName: true,
-            // PO yang checkbox Deposit-nya dicentang baru boleh diunggah setelah depositnya dibayar.
-            depositRequired: true,
-            deposit: { select: { id: true } },
             items: { orderBy: { position: "asc" }, select: { id: true, name: true } },
           },
         },
@@ -111,8 +99,6 @@ export async function uploadDesignRevisionAction(formData: FormData) {
     });
     if (!task) throw new UserFacingError("Tugas desain tidak ditemukan.");
     if (task.purchaseOrder.status !== "DRAFT") throw new UserFacingError("Desain PO yang sudah disepakati tidak dapat diubah.");
-    // DEVELOPER/OWNER tetap bisa mengunggah walau deposit belum dibayar (AGENTS.md).
-    assertDepositSettled(task.purchaseOrder, actor.role);
     // PO lama tanpa baris produk memakai satu produk implisit dengan itemId kosong.
     const designItems = task.purchaseOrder.items.length
       ? task.purchaseOrder.items
@@ -148,12 +134,11 @@ export async function uploadDesignRevisionAction(formData: FormData) {
           select: {
             id: true,
             revisions: { select: { itemId: true, revision: true } },
-            purchaseOrder: { select: { status: true, opportunityId: true, depositRequired: true, deposit: { select: { id: true } } } },
+            purchaseOrder: { select: { status: true, opportunityId: true } },
           },
         });
         if (!current) throw new UserFacingError("Tugas desain tidak ditemukan.");
         if (current.purchaseOrder.status !== "DRAFT") throw new UserFacingError("Desain PO yang sudah disepakati tidak dapat diubah.");
-        assertDepositSettled(current.purchaseOrder, actor.role);
         const currentLatest = latestRevisionByItem(current.revisions);
         for (const upload of uploads) {
           const revision = (currentLatest.get(upload.itemId) ?? 0) + 1;

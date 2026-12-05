@@ -78,6 +78,8 @@ type DraftSchedule = {
 
 type InvoiceFormValues = {
   notes: string;
+  /** Rekening tujuan yang tersimpan (label dari master metode pembayaran). */
+  paymentMethodLabel?: string;
   /** Jatuh tempo diisi manual; dikirim bersama draft (wajib di server). */
   dueAt?: string;
   /** Prefill jadwal tersimpan; opsional saat simpan, wajib sebelum terbit. */
@@ -304,10 +306,13 @@ export function InvoiceForm({
   hideSubmit = false,
   onReadyChange,
   onPendingChange,
+  paymentMethodOptions,
 }: {
   opportunityId: string;
   purchaseOrder: PurchaseOrder;
   initialValues?: InvoiceFormValues;
+  /** Label rekening aktif dari Data Master → Metode pembayaran yang punya deskripsi. */
+  paymentMethodOptions: string[];
   sourceInvoiceId?: string;
   submitLabel?: string;
   /** Dipakai tombol simpan di header section revisi (di luar elemen form). */
@@ -332,6 +337,11 @@ export function InvoiceForm({
   const [orderDiscountNominal, setOrderDiscountNominal] = useState(() => values?.discountType === "NOMINAL" ? initNumber(values?.discountNominal) : "");
   const [taxPercent, setTaxPercent] = useState(() => initNumber(values?.taxPercent));
   const [notes, setNotes] = useState(values?.notes ?? "");
+  const [paymentMethodLabel, setPaymentMethodLabel] = useState(() =>
+    values?.paymentMethodLabel && paymentMethodOptions.includes(values.paymentMethodLabel)
+      ? values.paymentMethodLabel
+      : (paymentMethodOptions[0] ?? ""),
+  );
 
   const [rows, setRows] = useState<ProductRow[]>(() => buildInvoiceProductRows(groups, values?.items ?? []));
   const [addons, setAddons] = useState<AddonDraft[]>(() => (values?.addons ?? []).slice(0, MAX_ADDONS).map((addon, index) => ({
@@ -647,6 +657,19 @@ export function InvoiceForm({
           </Field>
           <Field><FieldLabel htmlFor={`invoice-tax-${fieldKey}`}>Pajak % (opsional)</FieldLabel><Input id={`invoice-tax-${fieldKey}`} name="taxPercent" type="number" min={0} max={100} step="0.0001" placeholder="0" value={taxPercent} onChange={(event) => setTaxPercent(event.target.value)} aria-label="Pajak invoice" /></Field>
           <Field><FieldLabel htmlFor={`invoice-notes-${fieldKey}`}>Catatan invoice</FieldLabel><Textarea id={`invoice-notes-${fieldKey}`} name="notes" maxLength={2000} rows={3} value={notes} onChange={(event) => setNotes(event.target.value)} /></Field>
+          <Field>
+            <FieldLabel htmlFor={`invoice-payment-method-${fieldKey}`}>Rekening tujuan</FieldLabel>
+            <NativeSelect
+              id={`invoice-payment-method-${fieldKey}`}
+              name="paymentMethodLabel"
+              value={paymentMethodLabel}
+              onChange={(event) => setPaymentMethodLabel(event.target.value)}
+            >
+              <NativeSelectOption value="">Tanpa rekening</NativeSelectOption>
+              {paymentMethodOptions.map((label) => <NativeSelectOption key={label} value={label}>{label}</NativeSelectOption>)}
+            </NativeSelect>
+            <FieldDescription>Cukup dipilih per invoice. Daftar rekening diubah di Data Master → Metode pembayaran.</FieldDescription>
+          </Field>
         </div>
         <FieldDescription>Harga akhir = total produk setelah diskon per baris, ditambah seluruh Add On (qty bebas), dikurangi diskon total, ditambah pajak, lalu dibulatkan ke kelipatan Rp500 terdekat.</FieldDescription>
         <section className="flex flex-col gap-4 rounded-lg border bg-muted/40 p-4" aria-label="Jadwal pembayaran">
