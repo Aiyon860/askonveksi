@@ -9,6 +9,12 @@ import { browserSafeImageSrc, productCardImage } from "@/lib/cms/selectors";
 import type { CmsProduct, CmsProductsSection } from "@/lib/cms/types";
 import { cn } from "@/lib/utils";
 
+// Katalog lama memisahkan rompi/apron; keduanya kini memakai satu halaman produk yang sama.
+const catalogHrefOverrides: Record<string, string> = {
+  rompi: "/produk/rompi-vest-apron",
+  apron: "/produk/rompi-vest-apron",
+};
+
 export function LandingProducts({
   section,
   products,
@@ -46,7 +52,7 @@ export function LandingProducts({
             return (
               <article key={product.id} className="group h-full overflow-hidden rounded-xl bg-[#fff] shadow-[0_6px_18px_rgb(20_37_53/0.07)]">
                 <Link
-                  href={`/produk/${product.id}`}
+                  href={catalogHrefOverrides[product.id] ?? `/produk/${product.id}`}
                   aria-current={product.id === activeSlug ? "page" : undefined}
                   className={cn(
                     "flex h-full flex-col rounded-xl outline-none transition-shadow focus-visible:ring-3 focus-visible:ring-landing-accent/40",

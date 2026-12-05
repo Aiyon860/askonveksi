@@ -1,5 +1,7 @@
 "use client";
 
+/* eslint-disable @next/next/no-img-element -- Pratinjau desain baru memakai object URL sisi klien, bukan aset Next. */
+
 import { Fragment, useActionState, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { FileDown, ImageIcon, Plus, Trash2, XCircle } from "lucide-react";
@@ -253,6 +255,28 @@ export function PurchaseOrderForm({
   // Naikkan untuk me-remount input file (uncontrolled) saat formulir dikosongkan.
   const [clearVersion, setClearVersion] = useState(0);
   const [previewState, setPreviewState] = useState<Record<string, { loading: boolean; error: string | null }>>({});
+  // Pratinjau gambar yang baru dipilih (belum tersimpan); URL dilepas saat diganti/hapus/unmount.
+  const [designPreviews, setDesignPreviews] = useState<Record<string, string[]>>({});
+  const designPreviewUrls = useRef<Record<string, string[]>>({});
+  function clearAllDesignPreviews() {
+    Object.values(designPreviewUrls.current).flat().forEach((url) => URL.revokeObjectURL(url));
+    designPreviewUrls.current = {};
+    setDesignPreviews({});
+  }
+  useEffect(() => () => {
+    Object.values(designPreviewUrls.current).flat().forEach((url) => URL.revokeObjectURL(url));
+  }, []);
+  function setDesignPreviewUrlsFor(key: string, files: File[]) {
+    designPreviewUrls.current[key]?.forEach((url) => URL.revokeObjectURL(url));
+    const urls = files.map((file) => URL.createObjectURL(file));
+    designPreviewUrls.current[key] = urls;
+    setDesignPreviews((prev) => ({ ...prev, [key]: urls }));
+  }
+  function clearDesignPreviewUrls(key: string) {
+    designPreviewUrls.current[key]?.forEach((url) => URL.revokeObjectURL(url));
+    designPreviewUrls.current[key] = [];
+    setDesignPreviews((prev) => ({ ...prev, [key]: [] }));
+  }
   // Status ganti nama kolom ukuran ke-8, satu entri per produk.
   const [sizeColumnState, setSizeColumnState] = useState<Record<string, { saving: boolean; error: string | null }>>({});
   // Nama ukuran yang belum ada di Data Master: dibuat hanya setelah admin menekan "Tambahkan".
@@ -375,6 +399,7 @@ export function PurchaseOrderForm({
     setDepositRequired(false);
     setHasChangedOrderDate(false);
     setPreviewState({});
+    clearAllDesignPreviews();
     setPendingSizes({});
     setSizeColumnState({});
     setClearVersion((version) => version + 1);
@@ -923,8 +948,19 @@ export function PurchaseOrderForm({
                         accept=".png,.jpg,.jpeg,image/png,image/jpeg"
                         buttonLabel={item.designs?.length ? "Ubah Desain" : "Upload Desain"}
                         emptyLabel="Belum ada file baru dipilih"
+                        onChange={(event) => setDesignPreviewUrlsFor(item.key, Array.from(event.currentTarget.files ?? []))}
+                        onClear={() => clearDesignPreviewUrls(item.key)}
                       />
                     </div>
+                    {designPreviews[item.key]?.length ? (
+                      <ul className="mt-3 grid w-full grid-cols-3 gap-2 sm:grid-cols-4">
+                        {designPreviews[item.key].map((src, previewIndex) => (
+                          <li key={src} className="min-w-0 rounded-md border bg-background p-1">
+                            <img src={src} alt={`Pratinjau desain ${item.name} ${previewIndex + 1}`} className="h-24 w-full rounded object-contain" />
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
                     <FieldDescription>PNG atau JPG, maksimal 5 file dan 5 MB per file. Gambar versi terbaru yang dipakai di PDF customer.</FieldDescription>
                   </Field>
                 </FieldSet>

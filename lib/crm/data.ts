@@ -46,6 +46,7 @@ export type PipelineOpportunity = {
     customerNo: string;
     name: string;
     companyName: string | null;
+    notes: string | null;
   };
   activityCount: number;
   salesPic: { id: string; name: string } | null;
@@ -97,6 +98,7 @@ const opportunitySummarySelect = {
       customerNo: true,
       name: true,
       companyName: true,
+      notes: true,
     },
   },
   productCategory: { select: { id: true, name: true } },
@@ -839,7 +841,7 @@ export const getOpportunityDetail = cache(async function getOpportunityDetail(op
           version: true,
           createdAt: true,
           createdBy: { select: { name: true } },
-          items: { select: { id: true, position: true, name: true, pola: true, material: true, baseColor: true, variationColor: true, productCategoryId: true, garmentType: true, decorationMethods: true, designNotes: true, penjahitDeadline: true, sampleQty: true, sampleSize: true, penjahitDesignPath: true, penjahitDesignName: true, designs: { select: { id: true, originalName: true }, orderBy: { position: "asc" } } }, orderBy: { position: "asc" } },
+          items: { select: { id: true, position: true, name: true, pola: true, material: true, baseColor: true, variationColor: true, productCategoryId: true, garmentType: true, decorationMethods: true, designNotes: true, penjahitDeadline: true, sampleQty: true, sampleSize: true, sampleSleeve: true, penjahitDesignPath: true, penjahitDesignName: true, designs: { select: { id: true, originalName: true }, orderBy: { position: "asc" } } }, orderBy: { position: "asc" } },
           sizes: { select: { id: true, position: true, itemId: true, sizeId: true, size: true, sleeveLength: true, quantity: true }, orderBy: { position: "asc" } },
           rosterEntries: { select: { id: true, position: true, itemId: true, memberId: true, name: true, jabatan: true, sizeId: true, size: true, sleeveLength: true }, orderBy: { position: "asc" } },
           attachments: { select: { id: true, originalName: true, contentType: true, sizeBytes: true, kind: true, caption: true }, orderBy: { createdAt: "asc" } },
@@ -878,6 +880,7 @@ export const getOpportunityDetail = cache(async function getOpportunityDetail(op
           issuedAt: true,
           dueAt: true,
           notes: true,
+          snapshotPaymentMethodLabel: true,
           purchaseOrderId: true,
           version: true,
           createdAt: true,

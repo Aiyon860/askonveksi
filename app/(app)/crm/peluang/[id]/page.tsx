@@ -29,7 +29,7 @@ import { formatPurchaseOrderRevisionNo } from "@/lib/crm/document-numbers";
 import { formatCurrency, formatDate } from "@/lib/crm/format";
 import { findGarmentSizeByName } from "@/lib/crm/size-aliases";
 import { numericCellClass } from "@/lib/table-alignment";
-import { getActiveGarmentSizes, getActivePaymentMethods, getActiveProductCategories } from "@/lib/master-data";
+import { getActiveGarmentSizes, getActivePaymentMethods, getActiveProductCategories, getInvoicePaymentMethodOptions } from "@/lib/master-data";
 import { parsePageParam } from "@/lib/pagination";
 
 type OpportunityDetail = NonNullable<Awaited<ReturnType<typeof getOpportunityDetail>>>;
@@ -106,13 +106,14 @@ async function OpportunityHeader({ id }: { id: string }) {
 }
 
 async function OpportunityContent({ id, initialTab, historyPage, documentId }: { id: string; initialTab: OpportunityDetailTab; historyPage: number; documentId?: string }) {
-  const [opportunity, actor, documentHistory, sizeOptions, categoryOptions, paymentMethods] = await Promise.all([
+  const [opportunity, actor, documentHistory, sizeOptions, categoryOptions, paymentMethods, paymentMethodOptions] = await Promise.all([
     getOpportunityDetail(id),
     getCurrentActor(),
     getOpportunityDocumentHistory({ opportunityId: id, page: historyPage, documentId }),
     getActiveGarmentSizes(),
     getActiveProductCategories(),
     getActivePaymentMethods(),
+    getInvoicePaymentMethodOptions(),
   ]);
   if (!opportunity || !actor) notFound();
   const purchaseOrderNoPreview = await getPurchaseOrderNoPreview(opportunity.customer);
@@ -350,6 +351,7 @@ async function OpportunityContent({ id, initialTab, historyPage, documentId }: {
                       deadline: dateInputValue(item.penjahitDeadline) || null,
                       sampleQty: item.sampleQty,
                       sampleSize: item.sampleSize ?? null,
+                      sampleSleeve: item.sampleSleeve ?? null,
                       // Revisi: beberapa gambar per produk; fallback ke kolom tunggal lama.
                       designs: item.designs.length
                         ? item.designs.map((design) => ({ id: design.id, name: design.originalName }))
@@ -362,7 +364,7 @@ async function OpportunityContent({ id, initialTab, historyPage, documentId }: {
                   </PurchaseOrderWorkflowSection>
                 </section>
               ))}
-              {canOperate && inNegotiation && opportunity.purchaseOrders.length === 0 ? <PurchaseOrderForm opportunityId={opportunity.id} sizeOptions={sizeOptions} categoryOptions={categoryOptions} purchaseOrderNoPreview={purchaseOrderNoPreview} defaultInstansi={opportunity.customer.companyName ?? undefined} canManageSizes={canManageSizes} /> : null}
+              {canOperate && inNegotiation && opportunity.purchaseOrders.length === 0 ? <PurchaseOrderForm opportunityId={opportunity.id} sizeOptions={sizeOptions} categoryOptions={categoryOptions} purchaseOrderNoPreview={purchaseOrderNoPreview} defaultInstansi={opportunity.customer.companyName ?? undefined} canManageSizes={canManageSizes} customerDesignsEditable={canOperate} /> : null}
             </div>
           )}
         </CardContent>
@@ -399,6 +401,7 @@ async function OpportunityContent({ id, initialTab, historyPage, documentId }: {
                 <InvoiceForm
                   opportunityId={opportunity.id}
                   purchaseOrder={invoicePo}
+                  paymentMethodOptions={paymentMethodOptions}
                 />
               ) : null}
               {opportunity.invoices.map((invoice) => {
@@ -415,6 +418,7 @@ async function OpportunityContent({ id, initialTab, historyPage, documentId }: {
                   && (other.status === "DRAFT" || other.status === "ISSUED" || (invoice.status === "CANCELLED" && other.status === "CANCELLED")));
                 const invoiceDraftValues = {
                   notes: invoice.notes ?? "",
+                  paymentMethodLabel: invoice.snapshotPaymentMethodLabel ?? "",
                   dueAt: invoice.dueAt?.toISOString().slice(0, 10) ?? "",
                   schedule: invoice.pendingPayment
                     ? {
@@ -469,6 +473,7 @@ async function OpportunityContent({ id, initialTab, historyPage, documentId }: {
                       salesOrderHref={invoice.salesOrder ? `/sales-orders/${invoice.salesOrder.id}` : undefined}
                       salesOrderLabel={invoice.salesOrder ? `Lihat ${invoice.salesOrder.salesOrderNo}${invoice.salesOrder.status === "CANCELLED" ? " (dibatalkan)" : ""}` : undefined}
                       receipts={invoiceReceipts}
+                      paymentMethodOptions={paymentMethodOptions}
                     >
                       <InvoiceSnapshot invoice={invoice} />
                     </InvoiceWorkflowSection>

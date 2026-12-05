@@ -10,6 +10,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
 
@@ -24,6 +25,8 @@ export type PenjahitPlanItem = {
   /** Sampel per produk — hanya tampil di NOTE PDF penjahit. */
   sampleQty: number;
   sampleSize: string | null;
+  /** Lengan yang menerima qty sampel di tabel ukuran PDF penjahit; null = data lama. */
+  sampleSleeve: "PENDEK" | "PANJANG" | null;
 };
 
 /** Batas gambar desain penjahit per produk — sinkron dengan `PENJAHIT_DESIGN_MAX_PER_ITEM` di action. */
@@ -31,7 +34,7 @@ const MAX_DESIGNS_PER_ITEM = 10;
 const DESIGN_ACCEPT = "image/png,image/jpeg";
 
 /**
- * Section field penjahit — Deadline Penjahit per item, QTY & ukuran sample, dan desain
+ * Section field penjahit — Deadline Penjahit per item, QTY & ukuran & lengan sample, dan desain
  * penjahit. Dipakai di dalam dialog Edit PO supaya semua koreksi pasca-sepakati berada di
  * satu tempat.
  *
@@ -160,7 +163,7 @@ export function PenjahitPlanSection({
                   <p className="text-xs text-muted-foreground">PNG atau JPG, maksimal 5 MB per gambar. Gambar baru ditambahkan, bukan menimpa.</p>
                 </Field>
               </div>
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <div className="mt-3 grid gap-3 sm:grid-cols-3">
                 <Field>
                   <FieldLabel htmlFor={`penjahit-sample-qty-${item.id}`}>QTY sample</FieldLabel>
                   <Input
@@ -183,8 +186,24 @@ export function PenjahitPlanSection({
                     placeholder="Mis. M"
                   />
                 </Field>
+                <Field>
+                  <FieldLabel htmlFor={`penjahit-sample-sleeve-${item.id}`} required>Lengan sample</FieldLabel>
+                  <NativeSelect
+                    id={`penjahit-sample-sleeve-${item.id}`}
+                    name={`sampleSleeve-${item.id}`}
+                    required
+                    defaultValue={item.sampleSleeve ?? ""}
+                  >
+                    <NativeSelectOption value="" disabled>Pilih lengan</NativeSelectOption>
+                    <NativeSelectOption value="PENDEK">Pendek</NativeSelectOption>
+                    <NativeSelectOption value="PANJANG">Panjang</NativeSelectOption>
+                  </NativeSelect>
+                </Field>
               </div>
-              <p className="mt-1 text-xs text-muted-foreground">Sampel tampil di NOTE PDF penjahit sebagai &quot;SAMPLE SIZE ... JML ...&quot; dan tidak dicetak di PDF customer.</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Sampel tampil di NOTE PDF penjahit sebagai &quot;SAMPLE SIZE ... JML ...&quot; dan tidak dicetak di PDF customer. Lengan menentukan baris
+                PENDEK/PANJANG di tabel ukuran yang menerima qty sampel.
+              </p>
               {item.designs.length ? (
                 <div className="mt-3 flex flex-wrap items-start gap-3">
                   {item.designs.map((design, index) => {

@@ -9,6 +9,8 @@ type FilePickerProps = Omit<ComponentProps<"input">, "type" | "value"> & {
   emptyLabel?: string;
   /** Label tombol pemicu; dipakai saat aksinya bukan sekadar memilih file baru. */
   buttonLabel?: string;
+  /** Dipanggil saat tombol hapus file ditekan, supaya pratinjau pihak pemanggil ikut dibersihkan. */
+  onClear?: () => void;
 };
 
 export function FilePicker({
@@ -17,6 +19,7 @@ export function FilePicker({
   buttonLabel = "Pilih file",
   disabled,
   onChange,
+  onClear,
   ...props
 }: FilePickerProps) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -26,6 +29,7 @@ export function FilePicker({
   function clearFile() {
     if (inputRef.current) inputRef.current.value = "";
     setFileName(null);
+    onClear?.();
     triggerRef.current?.focus();
   }
 

@@ -10,7 +10,7 @@ const globalForPrisma = globalThis as unknown as {
   prismaSchemaVersion: string | undefined;
 };
 
-const PRISMA_SCHEMA_VERSION = "invoice-setting-per-text-font-size";
+const PRISMA_SCHEMA_VERSION = "po-sample-sleeve-invoice-payment-method";
 
 function createPrismaClient() {
   const connectionString = process.env.DATABASE_URL;

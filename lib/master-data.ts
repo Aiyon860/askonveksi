@@ -131,6 +131,20 @@ export async function getActivePaymentMethods() {
   });
 }
 
+/**
+ * Rekening tujuan invoice: metode pembayaran aktif yang punya deskripsi (nomor rekening).
+ * Metode tanpa deskripsi (mis. "Tunai") sengaja tidak muncul sebagai rekening.
+ */
+export async function getInvoicePaymentMethodOptions() {
+  await requireActor(CRM_VIEW_ROLES);
+  const methods = await getPrismaClient().paymentMethod.findMany({
+    where: { isActive: true },
+    select: { name: true, description: true },
+    orderBy: [{ position: "asc" }, { name: "asc" }],
+  });
+  return methods.filter((method) => method.description?.trim()).map((method) => `${method.name} — ${method.description!.trim()}`);
+}
+
 export async function getActiveGarmentSizes() {
   await requireActor(CRM_VIEW_ROLES);
   const items = await getPrismaClient().garmentSize.findMany({

@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const [schema, migration, dialog, actions, data, page, pdfRoute, pdf] = await Promise.all([
+const [schema, migration, sleeveMigration, dialog, actions, data, page, pdfRoute, pdf] = await Promise.all([
   readFile(new URL("../prisma/schema.prisma", import.meta.url), "utf8"),
   readFile(new URL("../prisma/migrations/20261126010000_purchase_order_item_sample/migration.sql", import.meta.url), "utf8"),
+  readFile(new URL("../prisma/migrations/20261205000000_purchase_order_item_sample_sleeve/migration.sql", import.meta.url), "utf8"),
   readFile(new URL("../components/crm/penjahit-plan-section.tsx", import.meta.url), "utf8"),
   readFile(new URL("../app/actions/crm.ts", import.meta.url), "utf8"),
   readFile(new URL("../lib/crm/data.ts", import.meta.url), "utf8"),
@@ -88,4 +89,29 @@ test("TOTAL baris NOTE dan total lengan = order + sampel hanya di PDF penjahit",
 test("teks NOTE dicetak bold hitam (bukan abu-abu)", () => {
   assert.equal((pdf.match(/font: bold, color: rgb\(0\.12, 0\.12, 0\.12\)/g) ?? []).length >= 2, true);
   assert.doesNotMatch(pdf, /noteText, \{[^}]*font: regular, color: rgb\(0\.28, 0\.28, 0\.28\)/);
+});
+
+test("lengan sample wajib dipilih dan menentukan baris tabel ukuran PDF penjahit", () => {
+  assert.match(schema, /sampleSleeve\s+SleeveLength\?/);
+  assert.match(sleeveMigration, /ADD COLUMN IF NOT EXISTS "sampleSleeve" "SleeveLength"/);
+  // Select wajib tanpa default: opsi kosong yang disabled dan dua pilihan lengan.
+  const select = dialog.slice(dialog.indexOf('name={`sampleSleeve-${item.id}`}'), dialog.indexOf("</NativeSelect>"));
+  assert.match(select, /required/);
+  assert.match(select, /defaultValue=\{item\.sampleSleeve \?\? ""\}/);
+  assert.match(select, /<NativeSelectOption value="" disabled>Pilih lengan<\/NativeSelectOption>/);
+  assert.match(select, /<NativeSelectOption value="PENDEK">Pendek<\/NativeSelectOption>/);
+  assert.match(select, /<NativeSelectOption value="PANJANG">Panjang<\/NativeSelectOption>/);
+  // Action menolak nilai selain dua pilihan dan ikut tersalin saat revisi.
+  assert.match(actions, /Lengan sample \$\{item\.name\} wajib dipilih/);
+  assert.match(actions, /sampleSleeve: sampleSleeves\.get\(item\.id\)!/);
+  assert.match(actions, /sampleSleeve: previousItems\[position\]\?\.sampleSleeve \?\? null/);
+  assert.match(actions, /sampleSleeve: source\.items\[position\]\?\.sampleSleeve \?\? null/);
+  // Sampel sampai ke PDF dari query sampai props dialog.
+  assert.match(data, /sampleSize: true, sampleSleeve: true/);
+  assert.match(page, /sampleSleeve: item\.sampleSleeve \?\? null/);
+  assert.match(pdfRoute, /sampleSize: true, sampleSleeve: true/);
+  assert.match(pdf, /sample\.sleeve \?\? \(\["PENDEK", "PANJANG"\] as const\)\.find/);
+  assert.match(pdf, /return \{ size, qty: item\?\.sampleQty \?\? 1, sleeve: item\?\.sampleSleeve \?\? null \}/);
+  // NOTE tidak berubah: lengan hanya menentukan baris tabel, bukan teks sampel.
+  assert.match(pdf, /const sampleNote = `SAMPLE SIZE \$\{sampleSize\} JML \$\{item\?\.sampleQty \?\? 1\}`/);
 });

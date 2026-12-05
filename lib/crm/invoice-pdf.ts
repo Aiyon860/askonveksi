@@ -28,6 +28,8 @@ type PdfInvoice = {
   snapshotBankName: string | null;
   snapshotBankAccountNumber: string | null;
   snapshotBankAccountHolder: string | null;
+  /** Rekening tujuan yang dipilih per invoice, di-snapshot saat draft disimpan. */
+  snapshotPaymentMethodLabel: string | null;
   snapshotSignatureName: string | null;
   snapshotSignatureTitle: string | null;
   snapshotSignaturePath: string | null;
@@ -620,7 +622,12 @@ export async function createInvoicePdf(invoice: PdfInvoice, assets: InvoiceAsset
   ];
 
   const settingPoints = assets.settingPoints ?? [];
-  const keteranganPoints = settingPoints.filter((point) => point.section === "KETERANGAN");
+  // Rekening tujuan mengikuti invoice (bukan master yang bisa berubah), jadi disuntikkan
+  // sebagai poin Keterangan pertama dan ikut diukur tinggi bloknya oleh pointListDrop.
+  const bankPoint = invoice.snapshotPaymentMethodLabel?.trim()
+    ? [{ section: "KETERANGAN" as const, text: `Rekening tujuan: ${invoice.snapshotPaymentMethodLabel.trim()}` }]
+    : [];
+  const keteranganPoints = [...bankPoint, ...settingPoints.filter((point) => point.section === "KETERANGAN")];
   const syaratPoints = settingPoints.filter((point) => point.section === "SYARAT_KETENTUAN");
   const summaryRows: Array<{ label: string; value: string }> = [
     { label: "Subtotal", value: templateMoney(invoice.subtotal.toString()) },

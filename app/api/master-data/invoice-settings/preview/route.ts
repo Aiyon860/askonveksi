@@ -71,6 +71,7 @@ export async function POST(request: Request) {
     snapshotBankName: null,
     snapshotBankAccountNumber: null,
     snapshotBankAccountHolder: null,
+    snapshotPaymentMethodLabel: null,
     snapshotSignatureName: "ADMIN CONTOH",
     snapshotSignatureTitle: "Admin",
     snapshotSignaturePath: null,

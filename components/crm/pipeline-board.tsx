@@ -264,6 +264,12 @@ export function PipelineBoard({ opportunities, actorRole }: { opportunities: Pip
                         <span className="font-mono text-xs font-bold text-muted-foreground">{opportunity.opportunityNo}</span>
                       </div>
                       <dl className="grid gap-2 text-xs text-muted-foreground">
+                        {opportunity.customer.notes?.trim() ? (
+                          <div className="grid gap-1 rounded-md bg-muted/60 p-2">
+                            <dt className="text-[0.7rem] font-semibold text-muted-foreground">Catatan</dt>
+                            <dd className="whitespace-pre-wrap break-words text-xs leading-relaxed text-foreground">{opportunity.customer.notes}</dd>
+                          </div>
+                        ) : null}
                         {opportunity.nextActionAt ? (
                           <div className="flex items-start gap-2">
                             <CalendarClock aria-hidden="true" className="size-3.5" />
