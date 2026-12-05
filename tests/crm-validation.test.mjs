@@ -1747,6 +1747,10 @@ test("PDF PO punya varian customer dan penjahit dengan deadline merah", async ()
   // Size chart menahan ruang di halaman gambar desainnya; desain penjahit dikecualikan (halaman penuh sendiri).
   assert.match(pdfSource, /drawAssets\(embeddedAssets\.filter\(\(asset\) => asset\.itemId === item\.id && asset\.kind !== "PENJAHIT_DESIGN"\), item\.name, measureModelTable\(rows\)\)/);
   assert.match(pdfSource, /drawModelTable/);
+  // Area desain memenuhi sisa ruang halaman, size chart menempel di dasar halaman pertama.
+  assert.match(pdfSource, /const tableTop = margin \+ 12 \+ footerReserve \+ reserve;/);
+  assert.match(pdfSource, /const pinToBottom = !alreadyPinned && reserve > 0 && y - tableTop - 12 >= 300;/);
+  assert.match(pdfSource, /if \(pinToBottom\) \{\s*y = tableTop;\s*alreadyPinned = true;\s*\}/);
   // Size chart selalu mencetak tangga baku XS…4XL + REQ (qty 0 tetap tampil);
   // ukuran custom di luar daftar (5XL/7XL/10XL) ditambahkan dan diurutkan sebelum REQ.
   assert.match(pdfSource, /const SIZE_LADDER = \["XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL", "REQ"\] as const/);
