@@ -333,17 +333,26 @@ export async function createPurchaseOrderPdf(
   }
 
   /**
-   * Gambar desain. `reservedBelow` menahan ruang untuk tabel ukuran supaya size chart
-   * tetap dapat halaman yang sama (gambar dikecilkan bila perlu, sisanya pindah halaman).
+   * Gambar desain. `reservedBelow` menahan ruang untuk tabel ukuran: gambar pertama
+   * memenuhi sisa ruang halaman dan size chart menempel di dasar halaman; bila ruang
+   * tidak cukup, gambar dikecilkan dan sisanya pindah halaman seperti sebelumnya.
    */
   function drawAssets(list: typeof embeddedAssets, heading: string | null, reservedBelow = 0) {
     if (!list.length) return;
     const boxWidth = CONTENT_WIDTH;
     let reserve = reservedBelow;
+    // Baris sample penjahit menyusul setelah size chart, jadi ikut dihitung saat menempel ke bawah.
+    const footerReserve = variant === "penjahit" && data.sampleSize ? 22 : 0;
+    let alreadyPinned = false;
     for (const asset of list) {
       let boxHeight = 300;
       const available = y - (margin + 18) - reserve;
-      if (available < boxHeight + 6) {
+      const tableTop = margin + 12 + footerReserve + reserve;
+      const pinToBottom = !alreadyPinned && reserve > 0 && y - tableTop - 12 >= 300;
+      if (pinToBottom) {
+        // Gambar desain memakai sisa ruang halaman; size chart menempel di dasar halaman.
+        boxHeight = y - tableTop - 12;
+      } else if (available < boxHeight + 6) {
         if (reserve > 0 && available >= 156) {
           boxHeight = available - 6;
         } else {
@@ -368,8 +377,12 @@ export async function createPurchaseOrderPdf(
       }
       page.drawText(clipPdfText(safe(asset.label), bold, MIN_FONT_SIZE, boxWidth - 16), { x: margin + 8, y: boxY + boxHeight - 20, size: MIN_FONT_SIZE, font: bold });
       y -= boxHeight + 6;
+      if (pinToBottom) {
+        y = tableTop;
+        alreadyPinned = true;
+      }
     }
-    y -= 4;
+    if (!alreadyPinned) y -= 4;
   }
 
   const isAccessory = data.garmentType === "AKSESORI";
