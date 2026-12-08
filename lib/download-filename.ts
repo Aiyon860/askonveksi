@@ -14,16 +14,16 @@ function formatDownloadDate(date: Date) {
   return `${day}-${month}-${year}`;
 }
 
-function filenameSlug(value: string) {
-  return value
+function filenameSlug(value: string, preserveCase = false) {
+  const cased = preserveCase ? value : value.toLowerCase();
+  return cased
     .normalize("NFKD")
     .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
+    .replace(preserveCase ? /[^a-z0-9]+/gi : /[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "") || "export";
 }
 
-export function downloadFilename(subject: string, extension: string, date = new Date()) {
+export function downloadFilename(subject: string, extension: string, date = new Date(), preserveCase = false) {
   const safeExtension = extension.replace(/^\.+/, "").replace(/[^a-z0-9]+/gi, "").toLowerCase() || "bin";
-  return `${filenameSlug(subject)}-${formatDownloadDate(date)}.${safeExtension}`;
+  return `${filenameSlug(subject, preserveCase)}-${formatDownloadDate(date)}.${safeExtension}`;
 }

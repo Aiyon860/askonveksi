@@ -33,6 +33,7 @@ export type PurchaseOrderItemDraftValues = {
 };
 type PurchaseOrderDraftValues = {
   purchaseOrderNo: string;
+  namaPO?: string;
   garmentType: "JERSEY" | "NON_JERSEY" | "AKSESORI" | null;
   productCategoryId: string | null;
   instansi: string;
@@ -66,6 +67,7 @@ type PurchaseOrderWorkflowSectionProps = {
   draftValues: PurchaseOrderDraftValues;
   purchaseOrderNoPreview: string;
   defaultInstansi?: string;
+  defaultCustomerName?: string;
   /** Role yang boleh membuka Data Master ukuran; dipakai tautan "Tambah ukuran" di form revisi. */
   canManageSizes?: boolean;
   /** Hanya dokumen terakhir pada rantai PO yang boleh dilanjutkan dari status batal. */
@@ -95,6 +97,7 @@ export function PurchaseOrderWorkflowSection({
   draftValues,
   purchaseOrderNoPreview,
   defaultInstansi,
+  defaultCustomerName,
   canManageSizes = false,
   latestInChain = true,
   penjahitItems,
@@ -183,6 +186,7 @@ export function PurchaseOrderWorkflowSection({
             }
             purchaseOrderNoPreview={purchaseOrderNoPreview}
             defaultInstansi={defaultInstansi}
+            defaultCustomerName={defaultCustomerName}
             canManageSizes={canManageSizes}
           />
         </div>

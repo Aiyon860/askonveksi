@@ -3,6 +3,7 @@ import { CRM_VIEW_ROLES } from "@/lib/auth/permissions";
 import { forBrand } from "@/lib/brand/prisma-extension";
 import { readDefaultBrandLogoPng } from "@/lib/crm/brand-logo";
 import { createPurchaseOrderPdf } from "@/lib/crm/purchase-order-pdf";
+import { purchaseOrderFilenameSubject, purchaseOrderNameForVariant } from "@/lib/crm/purchase-order-name";
 import { normalizePdfImage } from "@/lib/crm/pdf-image";
 import { entityIdSchema } from "@/lib/crm/validation";
 import { downloadFilename } from "@/lib/download-filename";
@@ -116,6 +117,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   }))).filter((item): item is NonNullable<typeof item> => item !== null)];
   const pdf = await createPurchaseOrderPdf({
     ...purchaseOrder,
+    namaPO: purchaseOrder.namaPO?.trim() ? purchaseOrderNameForVariant(purchaseOrder.namaPO.trim(), variant) : "",
     productCategory: purchaseOrder.productCategory?.name ?? null,
     snapshotBusinessName: businessName,
     snapshotBusinessPhone: businessPhone ?? null,
@@ -125,10 +127,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   // Nama file juga tanpa akhiran revisi (-R2/-R3) supaya customer/penjahit tidak
   // melihat penanda revisi; revisi tetap tercatat di sistem.
   const documentNo = purchaseOrder.purchaseOrderNo.replace(/-R\d+$/i, "");
+  const legacyFilename = `purchase-order-${documentNo}${variant === "penjahit" ? "-penjahit" : ""}`;
+  const filenameSubject = purchaseOrderFilenameSubject(purchaseOrder.namaPO ?? "", legacyFilename, variant);
   return new Response(Buffer.from(pdf), {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `${new URL(request.url).searchParams.has("preview") ? "inline" : "attachment"}; filename="${downloadFilename(`purchase-order-${documentNo}${variant === "penjahit" ? "-penjahit" : ""}`, "pdf")}"`,
+      "Content-Disposition": `${new URL(request.url).searchParams.has("preview") ? "inline" : "attachment"}; filename="${downloadFilename(filenameSubject, "pdf", new Date(), true)}"`,
       "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
     },

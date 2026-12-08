@@ -13,6 +13,7 @@ export type PurchaseOrderPdfVariant = "customer" | "penjahit";
 
 type PurchaseOrderPdfData = {
   purchaseOrderNo: string;
+  namaPO: string;
   customerReference: string | null;
   revision: number;
   status: string;
@@ -224,10 +225,13 @@ export async function createPurchaseOrderPdf(
     markUsed();
     const title = variant === "penjahit" ? "PURCHASE ORDER — PENJAHIT" : "PURCHASE ORDER";
     page.drawText(title, { x: margin, y: y - 12, size: 14, font: bold, color: rgb(0.12, 0.12, 0.12) });
-    // Nomor PO saja — kata "Revisi" sengaja tidak dicetak (keputusan Owner).
+    // Nomor PO sistem tetap di kanan (tanpa "Revisi"); nama PO ramah customer jadi baris kop.
     const meta = safe(documentNo);
     page.drawText(meta, { x: A4.width - margin - regular.widthOfTextAtSize(meta, MIN_FONT_SIZE), y: y - 12, size: MIN_FONT_SIZE, font: regular, color: rgb(0.3, 0.3, 0.3) });
     y -= 26;
+    const namaPoText = clipPdfText(safe(data.namaPO || documentNo).toLocaleUpperCase("id-ID"), bold, MIN_FONT_SIZE, CONTENT_WIDTH);
+    page.drawText(namaPoText, { x: margin, y, size: MIN_FONT_SIZE, font: bold, color: rgb(0.12, 0.12, 0.12) });
+    y -= 8;
     if (item) {
       page.drawText(clipPdfText(`Produk: ${safe(item.name)}`, regular, MIN_FONT_SIZE, CONTENT_WIDTH), { x: margin, y, size: MIN_FONT_SIZE, font: regular, color: rgb(0.3, 0.3, 0.3) });
       y -= 18;

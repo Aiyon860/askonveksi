@@ -290,6 +290,7 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
     const parsed = purchaseOrderInPlaceEditSchema.safeParse({
       purchaseOrderId: identity.data.purchaseOrderId,
       version: identity.data.version,
+      namaPO: formData.get("namaPO"),
       instansi: formData.get("instansi"),
       orderDate: formData.get("orderDate"),
       deadline: formData.get("deadline"),
@@ -307,6 +308,7 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
       select: {
         id: true,
         purchaseOrderNo: true,
+        namaPO: true,
         status: true,
         version: true,
         opportunityId: true,
@@ -390,6 +392,7 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
       if ((from ?? "") !== (to ?? "")) diffs.push({ field, label, from: from || null, to: to || null });
     };
 
+    addDiff("namaPO", auditFieldLabel("namaPO"), purchaseOrder.namaPO, parsed.data.namaPO ?? null);
     addDiff("instansi", auditFieldLabel("instansi"), purchaseOrder.instansi, parsed.data.instansi);
     addDiff("orderDate", auditFieldLabel("orderDate"), dateText(purchaseOrder.orderDate), parsed.data.orderDate ?? null);
     addDiff("deadline", auditFieldLabel("deadline"), dateText(purchaseOrder.deadline), parsed.data.deadline);
@@ -452,6 +455,7 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
         data: {
           version: { increment: 1 },
           productName: firstItem.name,
+          namaPO: parsed.data.namaPO ?? "",
           instansi: parsed.data.instansi,
           material: firstItem.material,
           // Kolom header = warna produk pertama (legacy); warna asli per item.

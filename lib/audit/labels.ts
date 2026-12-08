@@ -142,6 +142,7 @@ export const AUDIT_FIELD_LABEL: Record<string, string> = {
   status: "Status",
   revision: "Revisi",
   purchaseOrderNo: "Nomor PO",
+  namaPO: "Nama PO",
   invoiceNo: "Nomor invoice",
   garmentType: "Jenis pakaian",
   productCategoryId: "Kategori produk",
