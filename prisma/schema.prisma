@@ -671,6 +671,7 @@ model PurchaseOrder {
   id                       String                     @id @default(cuid())
   brand                    Brand                      @default(ASKONVEKSI)
   purchaseOrderNo          String                     @unique @db.VarChar(28)
+  namaPO                   String                     @default("") @db.VarChar(120)
   customerReference        String?                    @db.VarChar(120)
   opportunityId            String
   revision                 Int

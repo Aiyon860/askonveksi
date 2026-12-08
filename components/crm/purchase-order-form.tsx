@@ -26,6 +26,7 @@ import { numericCellClass } from "@/lib/table-alignment";
 import { Textarea } from "@/components/ui/textarea";
 import { DECORATION_METHOD_LABEL, DECORATION_METHODS, GARMENT_TYPE_LABEL } from "@/lib/crm/constants";
 import { CUSTOM_PRODUCTION_DEADLINE_VALUE, isProductionDeadlinePreset, productionDeadlineOptions } from "@/lib/crm/production-deadline";
+import { buildPurchaseOrderName } from "@/lib/crm/purchase-order-name";
 import { findGarmentSizeByName, normalizeGarmentSizeName } from "@/lib/crm/size-aliases";
 import { defaultPoCustomSize, poSizeColumns, remapPoSizeColumn, savedPoCustomSize } from "@/lib/crm/po-size-columns";
 import { cn } from "@/lib/utils";
@@ -63,6 +64,7 @@ export type PurchaseOrderItemValues = {
 type PurchaseOrderFormValues = {
   garmentType: "JERSEY" | "NON_JERSEY" | "AKSESORI" | null;
   productCategoryId: string | null;
+  namaPO?: string;
   instansi: string;
   material: string;
   baseColor: string;
@@ -166,6 +168,7 @@ export function PurchaseOrderForm({
   submitLabel,
   purchaseOrderNoPreview,
   defaultInstansi,
+  defaultCustomerName,
   canManageSizes = false,
   inPlaceEdit = false,
   customerDesignsEditable = false,
@@ -182,6 +185,8 @@ export function PurchaseOrderForm({
   submitLabel?: string;
   purchaseOrderNoPreview?: string;
   defaultInstansi?: string;
+  /** Nama customer/prospek untuk nama PO default. */
+  defaultCustomerName?: string;
   /** Role yang boleh membuka Data Master ukuran (Admin PO/Owner/Keuangan/Developer). */
   canManageSizes?: boolean;
   /** Simpan langsung ke PO yang sama (tanpa membuat versi revisi baru). */
@@ -229,6 +234,14 @@ export function PurchaseOrderForm({
     }
     return [newItem(`item-${Date.now()}`, sizeOptions)];
   });
+  // Nama PO mengikuti customer + daftar item sampai admin mengetik sendiri.
+  const [namaPO, setNamaPO] = useState(() => values?.namaPO?.trim()
+    || buildPurchaseOrderName({ customerName: defaultCustomerName ?? "", itemNames: (values?.items ?? []).map((item) => item.name) }));
+  const [namaPOTouched, setNamaPOTouched] = useState(() => Boolean(values?.namaPO?.trim()));
+  useEffect(() => {
+    if (!isNewForm || namaPOTouched) return;
+    setNamaPO(buildPurchaseOrderName({ customerName: defaultCustomerName ?? "", itemNames: items.map((item) => item.name) }));
+  }, [items, defaultCustomerName, namaPOTouched, isNewForm]);
   const [restoredDraft, setRestoredDraft] = useState(false);
   const [header, setHeader] = useState(() => ({
     instansi: values?.instansi ?? defaultInstansi ?? "",
@@ -315,9 +328,13 @@ export function PurchaseOrderForm({
     try {
       const raw = localStorage.getItem(autosaveKey);
       if (!raw) return;
-      const saved = JSON.parse(raw) as { v: number; header: typeof header; items: PurchaseOrderItemValues[]; depositRequired?: boolean };
+      const saved = JSON.parse(raw) as { v: number; header: typeof header; items: PurchaseOrderItemValues[]; depositRequired?: boolean; namaPO?: string; namaPOTouched?: boolean };
       if (saved?.v !== AUTOSAVE_VERSION || !Array.isArray(saved.items) || !saved.items.length) return;
       setHeader((prev) => ({ ...prev, ...saved.header }));
+      if (typeof saved.namaPO === "string") {
+        setNamaPO(saved.namaPO);
+        setNamaPOTouched(Boolean(saved.namaPOTouched));
+      }
       setItems(saved.items.map((item, index) => {
         const restored = newItem(item.key || `item-${Date.now()}-${index}`, sizeOptions);
         const customSize = item.customSize ?? restored.customSize ?? null;
@@ -347,6 +364,8 @@ export function PurchaseOrderForm({
         localStorage.setItem(autosaveKey, JSON.stringify({
           v: AUTOSAVE_VERSION,
           header,
+          namaPO,
+          namaPOTouched,
           depositRequired,
           items: items.map(({ key, name, pola, baseColor, variationColor, productCategoryId, decorationMethods, designNotes, matrix, customSize, rosterMode, roster, accessoryQuantity }) => ({
             key, name, pola, baseColor, variationColor, productCategoryId, decorationMethods, designNotes, matrix, customSize, rosterMode,
@@ -357,7 +376,7 @@ export function PurchaseOrderForm({
       } catch { /* Penyimpanan penuh, abaikan. */ }
     }, 800);
     return () => clearTimeout(timer);
-  }, [header, items, depositRequired, formState.ok, autosaveKey]);
+  }, [header, items, namaPO, namaPOTouched, depositRequired, formState.ok, autosaveKey]);
 
   function updateItem(key: string, patch: Partial<PurchaseOrderItemValues>) {
     setItems((current) => current.map((item) => (item.key === key ? { ...item, ...patch } : item)));
@@ -390,6 +409,7 @@ export function PurchaseOrderForm({
    */
   function clearForm() {
     setHeader({ instansi: "", sampleSize: "", notes: "" });
+    setNamaPOTouched(false);
     setGarmentType("");
     setProductCategoryId("");
     setSelectedOrderDate(jakartaToday());
@@ -597,6 +617,18 @@ export function PurchaseOrderForm({
           <FieldLegend>Informasi pesanan</FieldLegend>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field><FieldLabel htmlFor={`po-reference-${fieldKey}`}>Nomor PO</FieldLabel><Input id={`po-reference-${fieldKey}`} value={purchaseOrderNoPreview ?? "Akan dibuat saat disimpan"} readOnly /></Field>
+            <Field>
+              <FieldLabel htmlFor={`po-nama-${fieldKey}`}>Nama PO</FieldLabel>
+              <Input
+                id={`po-nama-${fieldKey}`}
+                name="namaPO"
+                maxLength={120}
+                value={namaPO}
+                onChange={(event) => { setNamaPOTouched(true); setNamaPO(event.target.value); }}
+                placeholder="PO CUST NamaCustomer/NamaItem"
+              />
+              <FieldDescription>Otomatis mengikuti customer dan produk; bisa diubah. Dipakai di kop dan nama file PDF.</FieldDescription>
+            </Field>
             {hasCategoryOptions ? (
               <Field>
                 <FieldLabel htmlFor={`po-category-${fieldKey}`} required>Kategori produk</FieldLabel>

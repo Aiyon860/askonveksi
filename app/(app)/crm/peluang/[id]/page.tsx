@@ -279,6 +279,7 @@ async function OpportunityContent({ id, initialTab, historyPage, documentId }: {
                       }];
                       return {
                         purchaseOrderNo: purchaseOrder.purchaseOrderNo,
+                        namaPO: purchaseOrder.namaPO,
                         garmentType: purchaseOrder.garmentType,
                         productCategoryId: purchaseOrder.productCategoryId,
                         instansi: purchaseOrder.instansi ?? "",
@@ -338,6 +339,7 @@ async function OpportunityContent({ id, initialTab, historyPage, documentId }: {
                     // Nomor yang benar-benar terbentuk saat revisi berakhiran -R, bukan nomor dasar berikutnya.
                     purchaseOrderNoPreview={purchaseOrder.status === "SUPERSEDED" ? purchaseOrderNoPreview : formatPurchaseOrderRevisionNo(purchaseOrder.purchaseOrderNo, purchaseOrder.revision + 1)}
                     defaultInstansi={opportunity.customer.companyName ?? undefined}
+                    defaultCustomerName={opportunity.customer.name}
                     canManageSizes={canManageSizes}
                     latestInChain={purchaseOrderIndex === 0}
                     // Masih ada invoice aktif → qty & ukuran dikunci di form Edit PO.
@@ -364,7 +366,7 @@ async function OpportunityContent({ id, initialTab, historyPage, documentId }: {
                   </PurchaseOrderWorkflowSection>
                 </section>
               ))}
-              {canOperate && inNegotiation && opportunity.purchaseOrders.length === 0 ? <PurchaseOrderForm opportunityId={opportunity.id} sizeOptions={sizeOptions} categoryOptions={categoryOptions} purchaseOrderNoPreview={purchaseOrderNoPreview} defaultInstansi={opportunity.customer.companyName ?? undefined} canManageSizes={canManageSizes} customerDesignsEditable={canOperate} /> : null}
+              {canOperate && inNegotiation && opportunity.purchaseOrders.length === 0 ? <PurchaseOrderForm opportunityId={opportunity.id} sizeOptions={sizeOptions} categoryOptions={categoryOptions} purchaseOrderNoPreview={purchaseOrderNoPreview} defaultInstansi={opportunity.customer.companyName ?? undefined} defaultCustomerName={opportunity.customer.name} canManageSizes={canManageSizes} customerDesignsEditable={canOperate} /> : null}
             </div>
           )}
         </CardContent>

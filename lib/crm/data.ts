@@ -813,6 +813,7 @@ export const getOpportunityDetail = cache(async function getOpportunityDetail(op
         select: {
           id: true,
           purchaseOrderNo: true,
+          namaPO: true,
           customerReference: true,
           revision: true,
           status: true,
@@ -1859,6 +1860,7 @@ const getCachedPurchaseOrders = unstable_cache(
         OR: [
           { productName: { contains: normalizedQuery, mode: "insensitive" as const } },
           { purchaseOrderNo: { contains: normalizedQuery, mode: "insensitive" as const } },
+          { namaPO: { contains: normalizedQuery, mode: "insensitive" as const } },
           { customerReference: { contains: normalizedQuery, mode: "insensitive" as const } },
           { opportunity: { customer: { name: { contains: normalizedQuery, mode: "insensitive" as const } } } },
         ],
@@ -1871,6 +1873,7 @@ const getCachedPurchaseOrders = unstable_cache(
         select: {
           id: true,
           purchaseOrderNo: true,
+          namaPO: true,
           productName: true,
           status: true,
           deadline: true,
@@ -2119,6 +2122,7 @@ export async function getPurchaseOrderDetail(purchaseOrderId: string) {
     select: {
       id: true,
       purchaseOrderNo: true,
+      namaPO: true,
       customerReference: true,
       productName: true,
       instansi: true,
