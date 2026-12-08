@@ -19,6 +19,13 @@ const nextConfig: NextConfig = {
   output: process.env.VERCEL ? undefined : "standalone",
   compress: true,
   productionBrowserSourceMaps: false,
+  turbopack: {
+    // unzipper 0.12.x punya require opsional ke AWS SDK untuk S3; aplikasi tidak
+    // memakainya, jadi bundler cukup diberi stub (menghindari dependency besar).
+    resolveAlias: {
+      "@aws-sdk/client-s3": "./lib/aws-sdk-s3-stub.ts",
+    },
+  },
   experimental: {
     // Mengaktifkan forbidden()/unauthorized() supaya halaman yang ditolak
     // dirender sebagai 403 buatan sendiri, bukan error bawaan Next.
