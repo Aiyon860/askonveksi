@@ -160,7 +160,7 @@ export function PenjahitPlanSection({
                       {fileNames[item.id].map((name, fileIndex) => <li key={`${fileIndex}-${name}`} className="truncate" title={name}>{name}</li>)}
                     </ul>
                   ) : null}
-                  <p className="text-xs text-muted-foreground">PNG atau JPG, maksimal 5 MB per gambar. Gambar baru ditambahkan, bukan menimpa.</p>
+                  <p className="text-xs text-muted-foreground">PNG atau JPG, maksimal 5 MB per gambar. Gambar baru ditambahkan, bukan menimpa. Untuk hasil terbesar, buat di Canva 1680×2400 px (portrait, isi penuh frame tanpa margin putih); tiap gambar jadi satu halaman PDF.</p>
                 </Field>
               </div>
               <div className="mt-3 grid gap-3 sm:grid-cols-3">

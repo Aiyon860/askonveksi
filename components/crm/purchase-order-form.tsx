@@ -993,7 +993,7 @@ export function PurchaseOrderForm({
                         ))}
                       </ul>
                     ) : null}
-                    <FieldDescription>PNG atau JPG, maksimal 5 file dan 5 MB per file. Gambar versi terbaru yang dipakai di PDF customer.</FieldDescription>
+                    <FieldDescription>PNG atau JPG, maksimal 5 file dan 5 MB per file. Gambar versi terbaru yang dipakai di PDF customer. Untuk hasil terbesar di PDF, buat di Canva 2040×1600 px (landscape, isi penuh frame tanpa margin putih).</FieldDescription>
                   </Field>
                 </FieldSet>
               ) : null}
