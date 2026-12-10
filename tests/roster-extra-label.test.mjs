@@ -37,6 +37,10 @@ test("form memakai placeholder generik dan judul kolom mengikuti label produk", 
   assert.doesNotMatch(form, /htmlFor=\{`roster-jabatan-\$\{item\.key\}-\$\{row\.key\}`\}>Jabatan<\/FieldLabel>/);
 });
 
+test("form roster memperkecil kolom Nama dan memperlebar kolom keterangan", () => {
+  assert.match(form, /5rem_minmax\(7rem,12rem\)_minmax\(0,1fr\)_6rem_7rem/);
+});
+
 test("PDF mencetak judul kolom dari label produk dengan fallback generik", () => {
   assert.match(pdf, /const resolvedExtraLabel = effectiveRosterExtraLabel\(extraLabel\)/);
   assert.match(pdf, /header: resolvedExtraLabel/);
