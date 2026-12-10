@@ -935,7 +935,7 @@ export async function createCustomerAction(formData: FormData) {
         const [customerType, leadSource, salesPic] = await Promise.all([
           tx.customerType.findUnique({ where: { id: parsed.data.customerTypeId }, select: { id: true } }),
           resolvedLeadSourceId ? tx.leadSource.findUnique({ where: { id: resolvedLeadSourceId }, select: { id: true } }) : null,
-          parsed.data.salesPicId ? tx.appUser.findFirst({ where: { id: parsed.data.salesPicId, role: "ADMIN_CUSTOMER", isActive: true }, select: { id: true } }) : null,
+          parsed.data.salesPicId ? tx.appUser.findFirst({ where: { id: parsed.data.salesPicId, isSalesPic: true, isActive: true }, select: { id: true } }) : null,
         ]);
         if (!customerType) throw new UserFacingError("Jenis customer tidak ditemukan.");
         if (resolvedLeadSourceId && !leadSource) throw new UserFacingError("Sumber lead tidak ditemukan.");
@@ -984,7 +984,7 @@ export async function importCustomersAction(formData: FormData) {
         const [customerTypes, leadSources, salesUsers, currentCustomers] = await Promise.all([
           tx.customerType.findMany({ select: { id: true, name: true } }),
           tx.leadSource.findMany({ select: { id: true, name: true } }),
-          tx.appUser.findMany({ where: { role: "ADMIN_CUSTOMER", isActive: true }, select: { id: true, name: true } }),
+          tx.appUser.findMany({ where: { isSalesPic: true, isActive: true }, select: { id: true, name: true } }),
           tx.customer.findMany({
             where: {
               OR: customerLookupWhere,
@@ -1156,7 +1156,7 @@ export async function updateCustomerAction(formData: FormData) {
       const [customerType, leadSource, salesPic] = await Promise.all([
         tx.customerType.findUnique({ where: { id: fields.customerTypeId }, select: { id: true } }),
         fields.leadSourceId ? tx.leadSource.findUnique({ where: { id: fields.leadSourceId }, select: { id: true } }) : null,
-        fields.salesPicId ? tx.appUser.findFirst({ where: { id: fields.salesPicId, OR: [{ role: "ADMIN_CUSTOMER", isActive: true }, { id: current.salesPicId ?? "" }] }, select: { id: true } }) : null,
+        fields.salesPicId ? tx.appUser.findFirst({ where: { id: fields.salesPicId, OR: [{ isSalesPic: true, isActive: true }, { id: current.salesPicId ?? "" }] }, select: { id: true } }) : null,
       ]);
       if (!customerType) throw new UserFacingError("Jenis customer tidak ditemukan.");
       if (fields.leadSourceId && !leadSource) throw new UserFacingError("Sumber lead tidak ditemukan.");
@@ -1316,7 +1316,7 @@ export async function createOpportunityAction(formData: FormData) {
         const salesPicId = parsed.data.salesPicId ?? customer.salesPicId;
         const [leadSource, salesPic] = await Promise.all([
           leadSourceId ? tx.leadSource.findFirst({ where: { id: leadSourceId, isActive: true }, select: { id: true } }) : null,
-          salesPicId ? tx.appUser.findFirst({ where: { id: salesPicId, role: "ADMIN_CUSTOMER", isActive: true }, select: { id: true } }) : null,
+          salesPicId ? tx.appUser.findFirst({ where: { id: salesPicId, OR: [{ isSalesPic: true, isActive: true }, { id: customer.salesPicId ?? "" }] }, select: { id: true } }) : null,
         ]);
         if (leadSourceId && !leadSource) throw new UserFacingError("Sumber lead tidak aktif atau tidak ditemukan.");
         if (salesPicId && !salesPic) throw new UserFacingError("Sales/PIC tidak aktif atau tidak ditemukan.");
@@ -1412,21 +1412,11 @@ export async function createProspectAction(formData: FormData) {
     if (!customerParsed.success) throw new UserFacingError(firstValidationMessage(customerParsed.error));
 
     await getPrismaClient().$transaction(async (tx) => {
-      const michelleUser = await tx.appUser.findFirst({
-        where: {
-          isActive: true,
-          OR: [
-            { name: { contains: "Michelle", mode: "insensitive" } },
-            { email: { contains: "michelle", mode: "insensitive" } },
-          ],
-        },
-        select: { id: true },
-      });
-      const salesPicId = michelleUser?.id
-        ?? ((actor.role === "ADMIN_CUSTOMER" || actor.role === "ADMIN_SAGA")
-          ? actor.id
-          : (await tx.appUser.findFirst({ where: { role: "ADMIN_CUSTOMER", isActive: true }, select: { id: true } }))?.id);
-      if (!salesPicId) throw new UserFacingError("Admin Customer aktif tidak ditemukan.");
+      // PIC dipilih manual dari master Sales/PIC; boleh kosong (belum ditugaskan).
+      const salesPicId = customerParsed.data.salesPicId ?? null;
+      if (salesPicId && !await tx.appUser.findFirst({ where: { id: salesPicId, isSalesPic: true, isActive: true }, select: { id: true } })) {
+        throw new UserFacingError("Sales/PIC tidak aktif atau tidak ditemukan.");
+      }
 
       const rawLeadSourceCustom = formValue(formData, "leadSourceCustom");
       const resolvedLeadSourceId = await resolveProspectLeadSource(
@@ -1683,13 +1673,9 @@ export async function createRepeatOrderAction(formData: FormData) {
     if (!customerId.success) throw new UserFacingError("Pilih customer lama.");
 
     const opportunity = await getPrismaClient().$transaction(async (tx) => {
-      const salesPicId = (actor.role === "ADMIN_CUSTOMER" || actor.role === "ADMIN_SAGA")
-        ? actor.id
-        : (await tx.appUser.findFirst({ where: { role: "ADMIN_CUSTOMER", isActive: true }, select: { id: true } }))?.id;
-      if (!salesPicId) throw new UserFacingError("Admin Customer aktif tidak ditemukan.");
       const customer = await tx.customer.findFirst({
         where: { id: customerId.data, archivedAt: null, lifecycle: "CUSTOMER" },
-        select: { id: true, name: true, leadSourceId: true },
+        select: { id: true, name: true, leadSourceId: true, salesPicId: true },
       });
       if (!customer) throw new UserFacingError("Customer aktif tidak ditemukan.");
       if (customer.leadSourceId && !await tx.leadSource.findFirst({ where: { id: customer.leadSourceId, isActive: true }, select: { id: true } })) {
@@ -1704,7 +1690,7 @@ export async function createRepeatOrderAction(formData: FormData) {
           isRepeatOrder: true,
           origin: "REPEAT_ORDER",
           leadSourceId: customer.leadSourceId,
-          salesPicId,
+          salesPicId: customer.salesPicId,
           stageEnteredAt: new Date(),
         },
         select: { id: true },
@@ -1735,7 +1721,7 @@ export async function updateOpportunityAction(formData: FormData) {
     const result = await getPrismaClient().$transaction(async (tx) => {
       const current = await tx.opportunity.findUnique({
         where: { id: parsed.data.opportunityId },
-        select: { stage: true },
+        select: { stage: true, salesPicId: true },
       });
       if (!current) throw new UserFacingError("Peluang tidak ditemukan.");
       if (OPEN_STAGES.includes(current.stage)) {
@@ -1746,7 +1732,7 @@ export async function updateOpportunityAction(formData: FormData) {
 
       const [leadSource, salesPic] = await Promise.all([
         parsed.data.leadSourceId ? tx.leadSource.findFirst({ where: { id: parsed.data.leadSourceId, isActive: true }, select: { id: true } }) : null,
-        parsed.data.salesPicId ? tx.appUser.findFirst({ where: { id: parsed.data.salesPicId, role: "ADMIN_CUSTOMER", isActive: true }, select: { id: true } }) : null,
+        parsed.data.salesPicId ? tx.appUser.findFirst({ where: { id: parsed.data.salesPicId, OR: [{ isSalesPic: true, isActive: true }, { id: current.salesPicId ?? "" }] }, select: { id: true } }) : null,
       ]);
       if (parsed.data.leadSourceId && !leadSource) throw new UserFacingError("Sumber lead tidak aktif atau tidak ditemukan.");
       if (parsed.data.salesPicId && !salesPic) throw new UserFacingError("Sales/PIC tidak aktif atau tidak ditemukan.");

@@ -3,7 +3,7 @@ import "server-only";
 import { unstable_cache } from "next/cache";
 
 import type { Brand } from "@/lib/brand/config";
-import { CRM_VIEW_ROLES, GARMENT_SIZE_ROLES, MASTER_DATA_ROLES } from "@/lib/auth/permissions";
+import { CRM_VIEW_ROLES, GARMENT_SIZE_ROLES, MASTER_DATA_ADMIN_ROLES, MASTER_DATA_ROLES } from "@/lib/auth/permissions";
 import { requireActor } from "@/lib/auth/session";
 import { sortProductCategoryRows } from "@/lib/crm/constants";
 import { sortGarmentSizeRows } from "@/lib/crm/size-aliases";
@@ -22,9 +22,9 @@ const getCachedCustomerFormOptions = unstable_cache(
         orderBy: [{ position: "asc" }, { name: "asc" }],
       }),
       prisma.appUser.findMany({
-        where: { role: "ADMIN_CUSTOMER", isActive: true },
+        where: { isSalesPic: true, isActive: true },
         select: { id: true, name: true },
-        orderBy: [{ name: "asc" }, { id: "asc" }],
+        orderBy: [{ salesPicPosition: "asc" }, { name: "asc" }, { id: "asc" }],
       }),
     ]);
     return { customerTypes, leadSources, salesUsers };
@@ -51,6 +51,26 @@ export async function getLeadSources() {
   return getPrismaClient().leadSource.findMany({
     select: { id: true, name: true, description: true, position: true, _count: { select: { customers: true } } },
     orderBy: [{ position: "asc" }, { name: "asc" }],
+  });
+}
+
+/** Daftar PIC saat ini (master Sales/PIC), termasuk user yang sudah nonaktif agar urutan/koreksi tetap bisa dikelola Owner. */
+export async function getSalesPicMaster() {
+  await requireActor(MASTER_DATA_ADMIN_ROLES);
+  return getPrismaClient().appUser.findMany({
+    where: { isSalesPic: true },
+    select: { id: true, name: true, email: true, role: true, isActive: true, salesPicPosition: true },
+    orderBy: [{ salesPicPosition: "asc" }, { name: "asc" }, { id: "asc" }],
+  });
+}
+
+/** Kandidat PIC: user aktif yang belum ada di master Sales/PIC. */
+export async function getSalesPicCandidates() {
+  await requireActor(MASTER_DATA_ADMIN_ROLES);
+  return getPrismaClient().appUser.findMany({
+    where: { isSalesPic: false, isActive: true },
+    select: { id: true, name: true, email: true, role: true },
+    orderBy: [{ name: "asc" }, { id: "asc" }],
   });
 }
 

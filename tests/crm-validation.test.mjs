@@ -80,7 +80,20 @@ test("akun Developer tersembunyi dan tidak dapat dikelola role lain", () => {
 });
 
 test("Sales/PIC lama tetap dapat dipertahankan saat customer diedit", () => {
-  assert.match(crmActionsSource, /OR: \[\{ role: "ADMIN_CUSTOMER", isActive: true \}, \{ id: current\.salesPicId \?\? "" \}\]/);
+  assert.match(crmActionsSource, /OR: \[\{ isSalesPic: true, isActive: true \}, \{ id: current\.salesPicId \?\? "" \}\]/);
+});
+
+test("PIC berasal dari master Sales/PIC, bukan hardcode Michelle", async () => {
+  const [broadcastSource, customerFieldsSource, masterDataSource] = await Promise.all([
+    readFile(new URL("../app/actions/broadcast.ts", import.meta.url), "utf8"),
+    readFile(new URL("../components/crm/customer-fields.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../lib/master-data.ts", import.meta.url), "utf8"),
+  ]);
+  assert.doesNotMatch(crmActionsSource, /michelle/i);
+  assert.doesNotMatch(broadcastSource, /michelle/i);
+  assert.doesNotMatch(customerFieldsSource, /michelle/i);
+  assert.match(masterDataSource, /where: \{ isSalesPic: true, isActive: true \}/);
+  assert.match(masterDataSource, /orderBy: \[\{ salesPicPosition: "asc" \}/);
 });
 
 test("kode PO customer mengikuti nama dan format Jakarta", () => {

@@ -237,21 +237,8 @@ export async function importBroadcastDatesAction(formData: FormData) {
         });
         if (!defaultCustomerType) throw new UserFacingError("Data jenis customer belum dikonfigurasi.");
 
-        const michelleUser = await tx.appUser.findFirst({
-          where: {
-            isActive: true,
-            OR: [
-              { name: { contains: "Michelle", mode: "insensitive" } },
-              { email: { contains: "michelle", mode: "insensitive" } },
-            ],
-          },
-          select: { id: true },
-        });
-        const salesPicId = michelleUser?.id
-          ?? ((actor.role === "ADMIN_CUSTOMER" || actor.role === "ADMIN_SAGA")
-            ? actor.id
-            : (await tx.appUser.findFirst({ where: { role: "ADMIN_CUSTOMER", isActive: true }, select: { id: true } }))?.id);
-
+        // PIC tidak diisi otomatis: customer/opportunity hasil impor berstatus
+        // belum ditugaskan sampai dipilih manual dari master Sales/PIC.
         for (const row of rows) {
           let customer = await tx.customer.findFirst({
             where: {
@@ -272,7 +259,6 @@ export async function importBroadcastDatesAction(formData: FormData) {
                 whatsapp: row.whatsapp || null,
                 companyName: row.companyName || null,
                 customerTypeId: defaultCustomerType.id,
-                salesPicId,
                 lifecycle: "CUSTOMER",
                 ...(brandScope === "BOTH" ? { brandScope } : {}),
               },
@@ -287,7 +273,6 @@ export async function importBroadcastDatesAction(formData: FormData) {
               title: `Order Historis: ${customer.name}`,
               stage: "DEAL",
               origin: "REPEAT_ORDER",
-              salesPicId,
             },
             select: { id: true },
           });
@@ -304,7 +289,7 @@ export async function importBroadcastDatesAction(formData: FormData) {
               orderDate: row.orderDate,
               deadline: row.orderDate,
               agreedAt: row.orderDate,
-              createdById: salesPicId || actor.id,
+              createdById: actor.id,
             },
             select: { id: true },
           });
@@ -323,7 +308,7 @@ export async function importBroadcastDatesAction(formData: FormData) {
               subtotal: 0,
               total: 0,
               issuedAt: row.orderDate,
-              createdById: salesPicId || actor.id,
+              createdById: actor.id,
             },
             select: { id: true },
           });
@@ -343,7 +328,7 @@ export async function importBroadcastDatesAction(formData: FormData) {
               subtotal: 0,
               total: 0,
               acceptedAt: row.orderDate,
-              createdById: salesPicId || actor.id,
+              createdById: actor.id,
               payment: {
                 create: {
                   kind: "LUNAS",
@@ -352,7 +337,7 @@ export async function importBroadcastDatesAction(formData: FormData) {
                   initialValue: 0,
                   initialAmount: 0,
                   outstandingAmount: 0,
-                  createdById: salesPicId || actor.id,
+                  createdById: actor.id,
                 },
               },
               // Order historis tidak punya InvoiceItem; tetap beri satu baris HPP

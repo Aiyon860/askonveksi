@@ -94,6 +94,16 @@ export const masterDataFieldsSchema = z.object({
 
 export const sortableMasterDataFieldsSchema = masterDataFieldsSchema.omit({ position: true });
 
+// Master Sales/PIC: Owner menandai user existing sebagai PIC (isSalesPic).
+export const salesPicUserSchema = z.object({
+  userId: entityIdSchema,
+});
+
+export const salesPicPositionSchema = z.object({
+  userId: entityIdSchema,
+  position: z.coerce.number().int().min(0).max(10_000),
+});
+
 export const bulkUpdateMasterDataSchema = z
   .array(sortableMasterDataFieldsSchema.extend({ id: entityIdSchema }))
   .min(1, "Minimal satu data harus tersedia.")
