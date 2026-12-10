@@ -7,6 +7,7 @@ import { flashMessagePath, runFormAction, runRedirectingAction, UserFacingError,
 import { auditFieldLabel, type AuditDiffEntry } from "@/lib/audit/labels";
 import { CRM_OPERATOR_ROLES } from "@/lib/auth/permissions";
 import { requireActor } from "@/lib/auth/session";
+import { effectiveRosterExtraLabel, rosterExtraLabelOrNull } from "@/lib/crm/constants";
 import { firstValidationMessage, purchaseOrderCorrectionSchema, purchaseOrderIdSchema, purchaseOrderInPlaceEditSchema } from "@/lib/crm/validation";
 import { designImageContentType, designImageExtensionFor, designImageRejection, type DesignImageMime } from "@/lib/design/image";
 import { getPrismaClient } from "@/lib/prisma";
@@ -282,6 +283,7 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
         baseColor: text(`${prefix}baseColor`),
         variationColor: text(`${prefix}variationColor`),
         designNotes: text(`${prefix}designNotes`),
+        rosterExtraLabel: text(`${prefix}rosterExtraLabel`),
         roster: Array.from({ length: Math.max(rosterMemberIds.length, rosterNames.length, rosterJabatans.length) }, (_, row) => ({
           memberId: rosterMemberIds[row],
           name: rosterNames[row],
@@ -340,6 +342,7 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
             baseColor: true,
             variationColor: true,
             designNotes: true,
+            rosterExtraLabel: true,
           },
         },
         rosterEntries: {
@@ -436,6 +439,7 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
       addDiff("baseColor", `Warna dasar ${current.name}`, current.baseColor, item.baseColor);
       addDiff("variationColor", `Warna variasi ${current.name}`, current.variationColor, item.variationColor || null);
       addDiff("designNotes", `Catatan desain ${current.name}`, current.designNotes, item.designNotes || null);
+      addDiff("rosterExtraLabel", `Label kolom roster ${current.name}`, effectiveRosterExtraLabel(current.rosterExtraLabel), effectiveRosterExtraLabel(item.rosterExtraLabel));
       item.roster.forEach((row, rowIndex) => {
         const existing = (rosterByItem.get(current.id) ?? [])[rowIndex];
         if (!existing) throw new UserFacingError("Baris roster PO berubah. Muat ulang halaman lalu coba lagi.");
@@ -443,7 +447,7 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
         rosterUpdates.push({ id: existing.id, itemName: current.name, from: existing, memberId: row.memberId, name: row.name, jabatan });
         addDiff("roster", `Roster ${current.name} — ID`, existing.memberId, row.memberId);
         addDiff("roster", `Roster ${current.name} — nama`, existing.name, row.name);
-        addDiff("roster", `Roster ${current.name} — jabatan`, existing.jabatan, jabatan);
+        addDiff("roster", `Roster ${current.name} — ${effectiveRosterExtraLabel(item.rosterExtraLabel)}`, existing.jabatan, jabatan);
       });
     });
 
@@ -507,6 +511,7 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
             baseColor: item.baseColor,
             variationColor: item.variationColor || null,
             designNotes: item.designNotes ?? null,
+            rosterExtraLabel: rosterExtraLabelOrNull(item.rosterExtraLabel),
           },
         });
       }

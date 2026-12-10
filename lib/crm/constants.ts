@@ -3,6 +3,20 @@ import type { GarmentType, OpportunityStage } from "@prisma/client";
 // Batas versi desain per produk PO (desain awal + 3 revisi). Dipakai form unggah dan aksi server.
 export const DESIGN_REVISION_LIMIT = 4;
 
+/** Label generik kolom tambahan roster bila produk belum mengatur labelnya sendiri. */
+export const DEFAULT_ROSTER_EXTRA_LABEL = "Keterangan";
+
+/** Label kolom tambahan roster yang efektif ditampilkan: label produk, atau generik bila kosong. */
+export function effectiveRosterExtraLabel(label: string | null | undefined): string {
+  return label?.trim() || DEFAULT_ROSTER_EXTRA_LABEL;
+}
+
+/** Normalisasi label kolom roster untuk disimpan: kosong menjadi null (= memakai label generik). */
+export function rosterExtraLabelOrNull(label: string | null | undefined): string | null {
+  const trimmed = label?.trim();
+  return trimmed || null;
+}
+
 export const GARMENT_TYPE_LABEL: Record<GarmentType, string> = {
   JERSEY: "Jersey",
   NON_JERSEY: "Non-jersey",

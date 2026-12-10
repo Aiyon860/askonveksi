@@ -24,7 +24,7 @@ import { Separator } from "@/components/ui/separator";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { numericCellClass } from "@/lib/table-alignment";
 import { Textarea } from "@/components/ui/textarea";
-import { DECORATION_METHOD_LABEL, DECORATION_METHODS, GARMENT_TYPE_LABEL } from "@/lib/crm/constants";
+import { DECORATION_METHOD_LABEL, DECORATION_METHODS, DEFAULT_ROSTER_EXTRA_LABEL, effectiveRosterExtraLabel, GARMENT_TYPE_LABEL } from "@/lib/crm/constants";
 import { CUSTOM_PRODUCTION_DEADLINE_VALUE, isProductionDeadlinePreset, productionDeadlineOptions } from "@/lib/crm/production-deadline";
 import { buildPurchaseOrderName } from "@/lib/crm/purchase-order-name";
 import { findGarmentSizeByName, normalizeGarmentSizeName } from "@/lib/crm/size-aliases";
@@ -58,6 +58,8 @@ export type PurchaseOrderItemValues = {
   customSize?: SizeOption | null;
   rosterMode: RosterMode;
   roster: RosterRow[];
+  /** Label kolom tambahan roster produk ini; kosong = label generik. */
+  rosterExtraLabel: string;
   accessoryQuantity: string;
 };
 
@@ -91,7 +93,7 @@ function emptyMatrix(sizeOptions: SizeOption[]) {
 
 function newItem(key: string, sizeOptions: SizeOption[], name = ""): PurchaseOrderItemValues {
   const customSize = defaultPoCustomSize(sizeOptions);
-  return { key, name, pola: "", material: "", baseColor: "", variationColor: "", productCategoryId: "", decorationMethods: [], designNotes: "", matrix: emptyMatrix(poSizeColumns(sizeOptions, customSize, {})), customSize, rosterMode: "none", roster: [], accessoryQuantity: "" };
+  return { key, name, pola: "", material: "", baseColor: "", variationColor: "", productCategoryId: "", decorationMethods: [], designNotes: "", matrix: emptyMatrix(poSizeColumns(sizeOptions, customSize, {})), customSize, rosterMode: "none", roster: [], rosterExtraLabel: "", accessoryQuantity: "" };
 }
 
 /**
@@ -229,6 +231,7 @@ export function PurchaseOrderForm({
           material: item.material || (index === 0 ? values.material ?? "" : ""),
           baseColor: item.baseColor || (index === 0 ? values.baseColor ?? "" : ""),
           variationColor: item.variationColor || (index === 0 ? values.variationColor ?? "" : ""),
+          rosterExtraLabel: item.rosterExtraLabel ?? "",
           customSize,
           matrix: resolveMatrix(item.matrix, poSizeColumns(sizeOptions, customSize, item.matrix)).matrix,
           roster: item.roster.map((row, index) => ({ ...row, jabatan: row.jabatan ?? "", key: row.key || `saved-${index}-${row.memberId}` })),
@@ -346,6 +349,7 @@ export function PurchaseOrderForm({
           ...item,
           customSize,
           productCategoryId: item.productCategoryId ?? "",
+          rosterExtraLabel: item.rosterExtraLabel ?? "",
           matrix: resolveMatrix(item.matrix, poSizeColumns(sizeOptions, customSize, item.matrix)).matrix,
           roster: (item.roster ?? []).map((row, rowIndex) => ({ ...row, jabatan: row.jabatan ?? "", key: row.key || `saved-${rowIndex}-${row.memberId}` })),
         };
@@ -370,8 +374,8 @@ export function PurchaseOrderForm({
           namaPO,
           namaPOTouched,
           depositRequired,
-          items: items.map(({ key, name, pola, baseColor, variationColor, productCategoryId, decorationMethods, designNotes, matrix, customSize, rosterMode, roster, accessoryQuantity }) => ({
-            key, name, pola, baseColor, variationColor, productCategoryId, decorationMethods, designNotes, matrix, customSize, rosterMode,
+          items: items.map(({ key, name, pola, baseColor, variationColor, productCategoryId, decorationMethods, designNotes, matrix, customSize, rosterMode, roster, rosterExtraLabel, accessoryQuantity }) => ({
+            key, name, pola, baseColor, variationColor, productCategoryId, decorationMethods, designNotes, matrix, customSize, rosterMode, rosterExtraLabel,
             roster: roster.map(({ key: rowKey, memberId, name: rowName, jabatan, sizeId, sleeveLength }) => ({ key: rowKey, memberId, name: rowName, jabatan, sizeId, sleeveLength })),
             accessoryQuantity,
           })),
@@ -759,6 +763,7 @@ export function PurchaseOrderForm({
           const itemCategory = categoryOptions?.find((category) => category.id === item.productCategoryId);
           const itemGarment = itemCategory?.garmentType ?? effectiveGarmentType;
           const itemIsAccessory = itemGarment === "AKSESORI";
+          const rosterExtraLabel = effectiveRosterExtraLabel(item.rosterExtraLabel);
           return (
             <Fragment key={item.key}>
             <FieldSet className="rounded-xl border-2 border-primary/25 bg-primary/[0.04] p-4">
@@ -987,13 +992,30 @@ export function PurchaseOrderForm({
                         </label>
                       ))}
                     </div>
+                    {item.rosterMode !== "none" ? (
+                      <Field className="mt-4 max-w-sm">
+                        <FieldLabel htmlFor={`roster-extra-label-${item.key}-${fieldKey}`}>Label kolom roster</FieldLabel>
+                        <Input
+                          id={`roster-extra-label-${item.key}-${fieldKey}`}
+                          name={`${prefix}rosterExtraLabel`}
+                          maxLength={24}
+                          value={item.rosterExtraLabel ?? ""}
+                          placeholder={`${DEFAULT_ROSTER_EXTRA_LABEL} (default)`}
+                          onChange={(event) => updateItem(item.key, { rosterExtraLabel: event.currentTarget.value })}
+                        />
+                        <FieldDescription>
+                          Kosongkan bila tetap {DEFAULT_ROSTER_EXTRA_LABEL}. Bisa diganti, mis. Nama Punggung atau Posisi.
+                          {item.rosterMode === "excel" ? " Header kolom ke-3 di Excel juga boleh diganti bebas." : ""}
+                        </FieldDescription>
+                      </Field>
+                    ) : null}
                     {item.rosterMode === "manual" ? <div className="mt-4 flex min-w-0 flex-col gap-3">
-                      <FieldDescription>{total > 0 ? `${total.toLocaleString("id-ID")} baris dibuat otomatis dari matriks · ID 1..${total.toLocaleString("id-ID")} · urut ukuran terkecil, Pendek dulu. Isi kolom Nama; Jabatan opsional.` : "Isi matriks ukuran dulu, baris roster akan muncul otomatis di sini."}</FieldDescription>
+                      <FieldDescription>{total > 0 ? `${total.toLocaleString("id-ID")} baris dibuat otomatis dari matriks · ID 1..${total.toLocaleString("id-ID")} · urut ukuran terkecil, Pendek dulu. Isi kolom Nama; ${rosterExtraLabel} opsional.` : "Isi matriks ukuran dulu, baris roster akan muncul otomatis di sini."}</FieldDescription>
                       {total > 5_000 ? <Alert variant="destructive"><AlertTitle>Roster melebihi 5.000 baris</AlertTitle><AlertDescription>Kurangi jumlah pada matriks atau gunakan Impor Excel.</AlertDescription></Alert> : null}
                       {item.roster.map((row) => <div key={row.key} className="grid gap-2 rounded-md border bg-muted/30 p-3 sm:grid-cols-[5rem_minmax(0,1fr)_10rem_6rem_7rem] sm:items-end">
                         <Field><FieldLabel htmlFor={`roster-id-${item.key}-${row.key}`} required>ID</FieldLabel><Input id={`roster-id-${item.key}-${row.key}`} name={`${prefix}rosterMemberId`} required maxLength={80} value={row.memberId} readOnly className="bg-muted font-mono tabular-nums" /></Field>
                         <Field><FieldLabel htmlFor={`roster-name-${item.key}-${row.key}`} required>Nama</FieldLabel><Input id={`roster-name-${item.key}-${row.key}`} name={`${prefix}rosterName`} required minLength={2} maxLength={160} value={row.name} onChange={(event) => updateItem(item.key, { roster: item.roster.map((entry) => entry.key === row.key ? { ...entry, name: event.target.value } : entry) })} /></Field>
-                        <Field><FieldLabel htmlFor={`roster-jabatan-${item.key}-${row.key}`}>Jabatan</FieldLabel><Input id={`roster-jabatan-${item.key}-${row.key}`} name={`${prefix}rosterJabatan`} maxLength={80} placeholder="Opsional" value={row.jabatan} onChange={(event) => updateItem(item.key, { roster: item.roster.map((entry) => entry.key === row.key ? { ...entry, jabatan: event.target.value } : entry) })} /></Field>
+                        <Field><FieldLabel htmlFor={`roster-jabatan-${item.key}-${row.key}`}>{rosterExtraLabel}</FieldLabel><Input id={`roster-jabatan-${item.key}-${row.key}`} name={`${prefix}rosterJabatan`} maxLength={80} placeholder="Opsional" value={row.jabatan} onChange={(event) => updateItem(item.key, { roster: item.roster.map((entry) => entry.key === row.key ? { ...entry, jabatan: event.target.value } : entry) })} /></Field>
                         <Field><FieldLabel htmlFor={`roster-size-${item.key}-${row.key}`} required>Ukuran</FieldLabel><NativeSelect id={`roster-size-${item.key}-${row.key}`} value={row.sizeId} disabled aria-label={`Ukuran baris ${row.memberId}`}><NativeSelectOption value="" disabled>Pilih</NativeSelectOption>{columns.map((size) => <NativeSelectOption key={size.id} value={size.id}>{size.name}</NativeSelectOption>)}</NativeSelect><input type="hidden" name={`${prefix}rosterSizeId`} value={row.sizeId} /></Field>
                         <Field><FieldLabel htmlFor={`roster-sleeve-${item.key}-${row.key}`} required>Lengan</FieldLabel><NativeSelect id={`roster-sleeve-${item.key}`} value={row.sleeveLength} disabled aria-label={`Lengan baris ${row.memberId}`}><NativeSelectOption value="" disabled>Pilih</NativeSelectOption><NativeSelectOption value="PENDEK">Pendek</NativeSelectOption><NativeSelectOption value="PANJANG">Panjang</NativeSelectOption></NativeSelect><input type="hidden" name={`${prefix}rosterSleeveLength`} value={row.sleeveLength} /></Field>
                       </div>)}

@@ -29,6 +29,7 @@ export type PurchaseOrderItemDraftValues = {
   matrix: Record<string, number>;
   rosterMode: "none" | "manual" | "excel";
   roster: Array<{ key: string; memberId: string; name: string; jabatan: string; sizeId: string; sleeveLength: "PENDEK" | "PANJANG" | "" }>;
+  rosterExtraLabel: string;
   accessoryQuantity: string;
 };
 type PurchaseOrderDraftValues = {

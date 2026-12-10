@@ -842,6 +842,9 @@ model PurchaseOrderItem {
   sampleQty          Int                       @default(1)
   sampleSize         String?                   @db.VarChar(40)
   sampleSleeve       SleeveLength?
+  // Label kolom tambahan roster produk ini (nilai tetap di PurchaseOrderRosterEntry.jabatan);
+  // null = memakai label generik "Keterangan".
+  rosterExtraLabel   String?                   @db.VarChar(24)
   // Legacy: desain penjahit tunggal (maks 1 gambar). Data baru disimpan di PurchaseOrderItemDesign.
   penjahitDesignPath String?                   @db.VarChar(500)
   penjahitDesignName String?                   @db.VarChar(255)

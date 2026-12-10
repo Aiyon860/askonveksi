@@ -82,8 +82,16 @@ function rowsFromGrid(rows: string[][]) {
   const normalizedHeaders = rows[0].map((value) => value.trim().toLocaleLowerCase("id-ID"));
   const idIndex = normalizedHeaders.findIndex((value) => value === "id");
   const nameIndex = normalizedHeaders.findIndex((value) => value === "nama" || value === "name");
-  // Jabatan opsional: file lama tanpa kolom ini tetap diterima.
-  const jabatanIndex = normalizedHeaders.findIndex((value) => value === "jabatan");
+  // Kolom tambahan opsional: header persis "jabatan" dikenali, header lain apa pun
+  // (label bebas user, mis. "Nama Punggung") juga diterima sebagai kolom itu.
+  // File lama tanpa kolom tambahan tetap diterima.
+  const explicitJabatanIndex = normalizedHeaders.findIndex((value) => value === "jabatan");
+  const knownHeaders = new Set(["id", "nama", "name", "jabatan", "size", "ukuran", "panjang lengan"]);
+  const extraIndexes = normalizedHeaders.flatMap((value, index) => (value && !knownHeaders.has(value) ? [index] : []));
+  if (extraIndexes.length > 1) {
+    throw new UserFacingError("Kolom tambahan roster hanya boleh satu. Hapus kolom tambahan lain di file Excel.");
+  }
+  const jabatanIndex = explicitJabatanIndex >= 0 ? explicitJabatanIndex : (extraIndexes[0] ?? -1);
   const sizeIndex = normalizedHeaders.findIndex((value) => value === "size" || value === "ukuran");
   const sleeveIndex = normalizedHeaders.findIndex((value) => value === "panjang lengan");
   if (idIndex < 0 || nameIndex < 0 || sizeIndex < 0 || sleeveIndex < 0) {

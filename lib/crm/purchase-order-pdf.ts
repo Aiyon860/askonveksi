@@ -1,11 +1,11 @@
 import "server-only";
 
 import type { GarmentType } from "@prisma/client";
-import { PDFDocument, StandardFonts, degrees, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
+import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
 
 import type { Brand } from "@/lib/brand/config";
 import { DEFAULT_BRAND } from "@/lib/brand/config";
-import { decorationMethodsLabel, GARMENT_TYPE_LABEL } from "@/lib/crm/constants";
+import { decorationMethodsLabel, effectiveRosterExtraLabel, GARMENT_TYPE_LABEL } from "@/lib/crm/constants";
 import { MIN_FONT_SIZE, clipPdfText, wrapPdfText } from "@/lib/crm/pdf-typography";
 import { normalizeGarmentSizeName, sortGarmentSizeNames } from "@/lib/crm/size-aliases";
 
@@ -38,7 +38,7 @@ type PurchaseOrderPdfData = {
   snapshotBusinessEmail: string | null;
   snapshotBusinessAddress: string | null;
   opportunity: { customer: { name: string; companyName: string | null } };
-  items: Array<{ id: string; name: string; pola: string | null; material: string | null; baseColor: string | null; variationColor: string | null; garmentType: GarmentType | null; decorationMethods: string[]; designNotes: string | null; penjahitDeadline: Date | null; sampleQty: number; sampleSize: string | null; sampleSleeve: "PENDEK" | "PANJANG" | null; productCategory: { name: string } | null }>;
+  items: Array<{ id: string; name: string; pola: string | null; material: string | null; baseColor: string | null; variationColor: string | null; garmentType: GarmentType | null; decorationMethods: string[]; designNotes: string | null; penjahitDeadline: Date | null; sampleQty: number; sampleSize: string | null; sampleSleeve: "PENDEK" | "PANJANG" | null; rosterExtraLabel: string | null; productCategory: { name: string } | null }>;
   sizes: Array<{ itemId: string; size: string; sleeveLength: "PENDEK" | "PANJANG"; quantity: number }>;
   rosterEntries: Array<{ itemId: string; memberId: string; name: string; jabatan?: string | null; size: string; sleeveLength: "PENDEK" | "PANJANG" }>;
 };
@@ -145,7 +145,6 @@ export async function createPurchaseOrderPdf(
     const footer = `${safe(documentNo)} | Halaman ${pageNumber}`;
     page.drawText(safe(data.snapshotBusinessName ?? "AS Konveksi"), { x: margin, y: 22, size: MIN_FONT_SIZE, font: regular, color: rgb(0.42, 0.42, 0.42) });
     page.drawText(footer, { x: A4.width - margin - regular.widthOfTextAtSize(footer, MIN_FONT_SIZE), y: 22, size: MIN_FONT_SIZE, font: regular, color: rgb(0.42, 0.42, 0.42) });
-    if (data.status === "DRAFT") page.drawText("DRAFT", { x: 155, y: 370, size: 82, font: bold, color: rgb(0.9, 0.9, 0.9), rotate: degrees(35), opacity: 0.45 });
   }
 
   let pageNumber = 1;
@@ -652,19 +651,21 @@ export async function createPurchaseOrderPdf(
    * bersama produk lain di halaman terakhir. Satu halaman memuat ROSTER_ROWS_PER_PAGE baris;
    * sisanya lanjut ke halaman berikutnya dengan judul "lanjutan".
    */
-  function drawRosterPages(entries: PurchaseOrderPdfData["rosterEntries"], productName: string | null) {
+  function drawRosterPages(entries: PurchaseOrderPdfData["rosterEntries"], productName: string | null, extraLabel?: string | null) {
     if (!entries.length) return;
     // Tanpa kolom "Produk": satu halaman roster hanya untuk satu produk, jadi nama produk
     // cukup di judul dan kolom Nama mendapat ruang lebih lebar.
-    // Jabatan hanya dicetak bila minimal satu baris mengisinya; baris lain diberi "-"
-    // agar kolom tetap lurus dan tidak terlihat bolong.
+    // Kolom tambahan hanya dicetak bila minimal satu baris mengisinya; baris lain diberi "-"
+    // agar kolom tetap lurus dan tidak terlihat bolong. Judul kolomnya label produk ini
+    // (kosong = label generik), nilai tetap dari kolom jabatan lama.
     type RosterColumn = { key: "memberId" | "name" | "jabatan" | "size" | "sleeve"; header: string; x: number; width: number; align?: "center" };
     const hasJabatan = entries.some((entry) => entry.jabatan?.trim());
+    const resolvedExtraLabel = effectiveRosterExtraLabel(extraLabel);
     const columns: RosterColumn[] = hasJabatan
       ? [
           { key: "memberId", header: "ID", x: 6, width: 52 },
           { key: "name", header: "Nama", x: 58, width: 196 },
-          { key: "jabatan", header: "Jabatan", x: 254, width: 124, align: "center" },
+          { key: "jabatan", header: resolvedExtraLabel, x: 254, width: 124, align: "center" },
           { key: "size", header: "Size", x: 378, width: 58 },
           { key: "sleeve", header: "Lengan", x: 436, width: 87 },
         ]
@@ -736,7 +737,7 @@ export async function createPurchaseOrderPdf(
       // Revisi: desain penjahit produk ini langsung mengikuti di halaman penuh berikutnya.
       drawPenjahitDesignSheet(item);
       // Roster ikut blok produknya, jadi halaman lanyard tidak lagi diselingi nama jersey.
-      drawRosterPages(data.rosterEntries.filter((entry) => entry.itemId === item.id), item.name);
+      drawRosterPages(data.rosterEntries.filter((entry) => entry.itemId === item.id), item.name, item.rosterExtraLabel);
     }
     // Revisi: lembar penutup "Total keseluruhan" dihapus untuk kedua varian (customer & penjahit) —
     // PDF berhenti setelah lembar produk terakhir.
@@ -771,6 +772,7 @@ export async function createPurchaseOrderPdf(
   drawRosterPages(
     showPerItem ? data.rosterEntries.filter((entry) => !rosterItemIds.has(entry.itemId)) : data.rosterEntries,
     showPerItem ? null : data.items[0]?.name ?? null,
+    showPerItem ? null : data.items[0]?.rosterExtraLabel ?? null,
   );
   // Buang halaman yang hanya memuat footer supaya PO tidak menyisakan halaman kosong.
   const keepPages = new Set(usedPages);
