@@ -99,6 +99,10 @@ test("tooltip sidebar muncul saat collapse dan tidak terpotong sidebar", async (
 test("TableViewport mengukur terhadap kontainer scroll konten desktop", async () => {
   const viewport = await read("components/table-viewport.tsx");
   assert.match(viewport, /closest<HTMLElement>\("\[data-app-scroll\]"\)/);
+  // Batas bawah mencegah badan tabel kolaps di layar landscape pendek
+  // (tablet): sisa ruang setelah header/filter habis untuk header tabel +
+  // pagination sehingga 0 baris terlihat dan tabel tidak bisa digulir.
+  assert.match(viewport, /minHeight = 320/);
   assert.match(viewport, /scroller\.clientHeight/);
   assert.match(viewport, /elementRect\.top - scroller\.getBoundingClientRect\(\)\.top \+ scroller\.scrollTop/);
   // Ukur ulang setelah resize berhenti supaya animasi sidebar tidak memicu

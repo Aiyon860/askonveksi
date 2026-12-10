@@ -4,9 +4,17 @@
 -- dibuatkan baris master dari nama AppUser-nya, lalu salesPicId di-remap ke baris itu
 -- sebelum FK ditukar dari AppUser ke SalesPic. Kolom flag PIC dari migrasi
 -- 20261210000000_sales_pic_master dibuang di akhir.
+--
+-- CATATAN: jangan pakai TEMP TABLE di migrasi ini. Prisma migrate deploy tidak
+-- menjamin semua statement berjalan dalam satu sesi koneksi yang sama, sehingga
+-- tabel temporer bisa hilang antar-statement ("relation does not exist").
+-- Remap dilakukan dengan UPDATE ... FROM langsung. Seluruh migrasi juga dibuat
+-- idempotent (IF EXISTS / ON CONFLICT / DO exception) agar aman di-re-run
+-- setelah kegagalan deploy di tengah jalan, setelah
+-- `prisma migrate resolve --rolled-back 20261210010000_sales_pic_free_master`.
 
 -- CreateTable
-CREATE TABLE "SalesPic" (
+CREATE TABLE IF NOT EXISTS "SalesPic" (
     "id" TEXT NOT NULL,
     "name" VARCHAR(120) NOT NULL,
     "description" VARCHAR(500),
@@ -19,10 +27,15 @@ CREATE TABLE "SalesPic" (
 );
 
 -- CreateIndex
-CREATE UNIQUE INDEX "SalesPic_name_key" ON "SalesPic"("name");
+CREATE UNIQUE INDEX IF NOT EXISTS "SalesPic_name_key" ON "SalesPic"("name");
 
 -- CreateIndex
-CREATE INDEX "SalesPic_isActive_position_name_idx" ON "SalesPic"("isActive", "position", "name");
+CREATE INDEX IF NOT EXISTS "SalesPic_isActive_position_name_idx" ON "SalesPic"("isActive", "position", "name");
+
+-- DropForeignKey: FK lama ke AppUser dilepas lebih dulu, agar nilai salesPicId
+-- hasil remap (id SalesPic) tidak ditolak constraint lama.
+ALTER TABLE "Customer" DROP CONSTRAINT IF EXISTS "Customer_salesPicId_fkey";
+ALTER TABLE "Opportunity" DROP CONSTRAINT IF EXISTS "Opportunity_salesPicId_fkey";
 
 -- Backfill: satu baris master per nama PIC yang sudah terpakai, plus Michelle
 -- (PIC default lama) meski belum terpakai.
@@ -49,39 +62,32 @@ FROM (
 ) src
 ON CONFLICT ("name") DO NOTHING;
 
--- Remap penugasan lama ke baris master berdasarkan nama PIC.
-CREATE TEMP TABLE "_sales_pic_remap" (
-    "appUserId" TEXT PRIMARY KEY,
-    "salesPicId" TEXT NOT NULL
-) ON COMMIT DROP;
-
-INSERT INTO "_sales_pic_remap" ("appUserId", "salesPicId")
-SELECT DISTINCT u."id", sp."id"
+-- Remap penugasan lama ke baris master berdasarkan nama PIC (langsung ke
+-- Customer/Opportunity, tanpa tabel temporer).
+UPDATE "Customer" c
+SET "salesPicId" = sp."id"
 FROM "AppUser" u
 JOIN "SalesPic" sp ON lower(sp."name") = lower(u."name")
-WHERE u."id" IN (
-        SELECT "salesPicId" FROM "Customer" WHERE "salesPicId" IS NOT NULL
-        UNION
-        SELECT "salesPicId" FROM "Opportunity" WHERE "salesPicId" IS NOT NULL
-    );
-
-UPDATE "Customer" c
-SET "salesPicId" = m."salesPicId"
-FROM "_sales_pic_remap" m
-WHERE c."salesPicId" = m."appUserId";
+WHERE u."id" = c."salesPicId";
 
 UPDATE "Opportunity" o
-SET "salesPicId" = m."salesPicId"
-FROM "_sales_pic_remap" m
-WHERE o."salesPicId" = m."appUserId";
+SET "salesPicId" = sp."id"
+FROM "AppUser" u
+JOIN "SalesPic" sp ON lower(sp."name") = lower(u."name")
+WHERE u."id" = o."salesPicId";
 
--- DropForeignKey
-ALTER TABLE "Customer" DROP CONSTRAINT IF EXISTS "Customer_salesPicId_fkey";
-ALTER TABLE "Opportunity" DROP CONSTRAINT IF EXISTS "Opportunity_salesPicId_fkey";
+-- AddForeignKey (idempotent: lewati bila constraint sudah terpasang dari run sebelumnya)
+DO $$
+BEGIN
+    ALTER TABLE "Customer" ADD CONSTRAINT "Customer_salesPicId_fkey" FOREIGN KEY ("salesPicId") REFERENCES "SalesPic"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
--- AddForeignKey
-ALTER TABLE "Customer" ADD CONSTRAINT "Customer_salesPicId_fkey" FOREIGN KEY ("salesPicId") REFERENCES "SalesPic"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-ALTER TABLE "Opportunity" ADD CONSTRAINT "Opportunity_salesPicId_fkey" FOREIGN KEY ("salesPicId") REFERENCES "SalesPic"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+DO $$
+BEGIN
+    ALTER TABLE "Opportunity" ADD CONSTRAINT "Opportunity_salesPicId_fkey" FOREIGN KEY ("salesPicId") REFERENCES "SalesPic"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
 -- DropIndex
 DROP INDEX IF EXISTS "AppUser_isSalesPic_isActive_idx";

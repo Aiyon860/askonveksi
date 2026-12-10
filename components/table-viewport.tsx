@@ -16,16 +16,18 @@ import { cn } from "@/lib/utils";
 export function TableViewport({
   children,
   className,
-  minHeight = 0,
+  minHeight = 320,
   bottomGap = 32,
   style,
 }: {
   children: ReactNode;
   className?: string;
   /**
-   * Batas bawah tinggi. Bawaannya 0: area tabel harus boleh menyusut agar
-   * seluruh kartu (header + tabel + pagination) tetap muat di layar tanpa
-   * memaksa halaman ikut tergulir.
+   * Batas bawah tinggi 320px: di layar landscape pendek (mis. tablet
+   * 1024–1280px lebar) sisa ruang setelah header/filter bisa lebih kecil
+   * dari itu, dan tanpa batas bawah badan tabel kolaps tertutup header +
+   * pagination (0 baris terlihat). Kartu boleh melewati layar; kontainer
+   * halaman yang menggulir sisanya.
    */
   minHeight?: number;
   /** Jarak aman di bawah kartu (px). */
