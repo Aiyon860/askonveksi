@@ -21,10 +21,10 @@ const getCachedCustomerFormOptions = unstable_cache(
         select: { id: true, name: true },
         orderBy: [{ position: "asc" }, { name: "asc" }],
       }),
-      prisma.appUser.findMany({
-        where: { isSalesPic: true, isActive: true },
+      prisma.salesPic.findMany({
+        where: { isActive: true },
         select: { id: true, name: true },
-        orderBy: [{ salesPicPosition: "asc" }, { name: "asc" }, { id: "asc" }],
+        orderBy: [{ position: "asc" }, { name: "asc" }, { id: "asc" }],
       }),
     ]);
     return { customerTypes, leadSources, salesUsers };
@@ -54,24 +54,14 @@ export async function getLeadSources() {
   });
 }
 
-/** Daftar PIC saat ini (master Sales/PIC), termasuk user yang sudah nonaktif agar urutan/koreksi tetap bisa dikelola Owner. */
-export async function getSalesPicMaster() {
+/** Master Sales/PIC: nama PIC bebas (bukan akun user). _count.customers = total penugasan customer + opportunity. */
+export async function getSalesPics() {
   await requireActor(MASTER_DATA_ADMIN_ROLES);
-  return getPrismaClient().appUser.findMany({
-    where: { isSalesPic: true },
-    select: { id: true, name: true, email: true, role: true, isActive: true, salesPicPosition: true },
-    orderBy: [{ salesPicPosition: "asc" }, { name: "asc" }, { id: "asc" }],
+  const items = await getPrismaClient().salesPic.findMany({
+    select: { id: true, name: true, description: true, position: true, _count: { select: { customers: true, opportunities: true } } },
+    orderBy: [{ position: "asc" }, { name: "asc" }],
   });
-}
-
-/** Kandidat PIC: user aktif yang belum ada di master Sales/PIC. */
-export async function getSalesPicCandidates() {
-  await requireActor(MASTER_DATA_ADMIN_ROLES);
-  return getPrismaClient().appUser.findMany({
-    where: { isSalesPic: false, isActive: true },
-    select: { id: true, name: true, email: true, role: true },
-    orderBy: [{ name: "asc" }, { id: "asc" }],
-  });
+  return items.map((item) => ({ ...item, _count: { customers: item._count.customers + item._count.opportunities } }));
 }
 
 export async function getGarmentSizes() {

@@ -62,14 +62,14 @@ test("server hanya mengirim data: tidak ada pembuatan file di registry/dataset",
 test("dataset non-paged tidak meminta halaman berikutnya (hindari duplikasi baris)", async () => {
   const route = await readFile(new URL("app/api/export/[dataset]/route.ts", root), "utf8");
   // Laporan/absensi/master mengirim semua baris sekaligus.
-  for (const id of ["laporan", "absensi", "master-jenis-customer", "master-sumber-lead", "master-kategori-produk", "master-ukuran-pakaian", "master-metode-pembayaran"]) {
+  for (const id of ["laporan", "absensi", "master-jenis-customer", "master-sumber-lead", "master-kategori-produk", "master-ukuran-pakaian", "master-metode-pembayaran", "master-sales-pic"]) {
     const start = registry.indexOf(`  "${id}": {`) >= 0 ? registry.indexOf(`  "${id}": {`) : registry.indexOf(`  ${id}: {`);
     const block = registry.slice(start, registry.indexOf("\n  },", start));
     assert.match(block, /paged: false/, `${id} ditandai paged: false`);
   }
   assert.match(route, /definition\.paged === false \|\| result\.rows\.length < page\.limit/);
   // Dataset berpaging tidak boleh punya flag false.
-  assert.equal((registry.match(/paged: false/g) ?? []).length, 7, "hanya 7 dataset non-paged");
+  assert.equal((registry.match(/paged: false/g) ?? []).length, 8, "hanya 8 dataset non-paged");
 });
 
 test("worker Excel dilayani sebagai aset statis dengan vendor yang disinkronkan", async () => {
@@ -109,7 +109,7 @@ test("setiap loader dataset memakai otorisasi per peran", async () => {
       // ber-otorisasi dari domain (requireActor di dalam lib masing-masing).
       assert.match(
         body,
-        /requireActor\(|requireDeveloperActor\(|getAttendanceReport\(|getCustomersForExport\(|getFinanceReport\(|getIncomeForExport\(|getExpensesForExport\(|getDeletedExpensesForExport\(|get(CustomerTypes|LeadSources|GarmentSizes|ProductCategories|PaymentMethods)\(/,
+        /requireActor\(|requireDeveloperActor\(|getAttendanceReport\(|getCustomersForExport\(|getFinanceReport\(|getIncomeForExport\(|getExpensesForExport\(|getDeletedExpensesForExport\(|get(CustomerTypes|LeadSources|GarmentSizes|ProductCategories|PaymentMethods|SalesPics)\(/,
         `${loader} memeriksa peran sebelum membaca data`,
       );
     }

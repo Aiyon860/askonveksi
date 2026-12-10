@@ -319,9 +319,6 @@ model AppUser {
   /// role lain terkunci ke brand ini.
   brand                     Brand                     @default(ASKONVEKSI)
   isActive                  Boolean                   @default(true)
-  /// Master PIC: user yang ditandai Owner boleh dipilih sebagai Sales/PIC customer.
-  isSalesPic                Boolean                   @default(false)
-  salesPicPosition          Int                       @default(0)
   communicationActivities   CommunicationActivity[]
   customerReminderReceipts  CustomerReminderReceipt[]
   purchaseOrders            PurchaseOrder[]           @relation("PurchaseOrderCreatedBy")
@@ -337,8 +334,6 @@ model AppUser {
   salesOrders               SalesOrder[]              @relation("SalesOrderCreatedBy")
   cancelledOrders           SalesOrder[]              @relation("SalesOrderCancelledBy")
   auditEvents               AuditEvent[]
-  assignedCustomers         Customer[]                @relation("CustomerSalesPic")
-  assignedOpportunities     Opportunity[]             @relation("OpportunitySalesPic")
   assignedProductionSteps   ProductionStep[]          @relation("ProductionStepAssignee")
   productionActivities      ProductionActivity[]
   createdWhatsAppTemplates  WhatsAppTemplate[]        @relation("WhatsAppTemplateCreatedBy")
@@ -357,7 +352,6 @@ model AppUser {
 
   @@index([role, isActive])
   @@index([brand, role, isActive])
-  @@index([isSalesPic, isActive])
 }
 
 model Expense {
@@ -424,6 +418,21 @@ model LeadSource {
   isActive      Boolean       @default(true)
   customers     Customer[]
   opportunities Opportunity[]
+  createdAt     DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime      @updatedAt @db.Timestamptz(3)
+
+  @@index([isActive, position, name])
+}
+
+/// Master Sales/PIC: nama PIC bebas (bukan akun user), dikelola Owner di Data Master.
+model SalesPic {
+  id            String        @id @default(cuid())
+  name          String        @unique @db.VarChar(120)
+  description   String?       @db.VarChar(500)
+  position      Int           @default(0)
+  isActive      Boolean       @default(true)
+  customers     Customer[]    @relation("CustomerSalesPic")
+  opportunities Opportunity[] @relation("OpportunitySalesPic")
   createdAt     DateTime      @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime      @updatedAt @db.Timestamptz(3)
 
@@ -565,7 +574,7 @@ model Customer {
   orderReminderEnabled    Boolean                     @default(false)
   customerType            CustomerType                @relation(fields: [customerTypeId], references: [id], onDelete: Restrict)
   leadSource              LeadSource?                 @relation(fields: [leadSourceId], references: [id], onDelete: SetNull)
-  salesPic                AppUser?                    @relation("CustomerSalesPic", fields: [salesPicId], references: [id], onDelete: SetNull)
+  salesPic                SalesPic?                   @relation("CustomerSalesPic", fields: [salesPicId], references: [id], onDelete: SetNull)
   opportunities           Opportunity[]
   communicationActivities CommunicationActivity[]
   reminders               CustomerReminder[]
@@ -614,7 +623,7 @@ model Opportunity {
   pinnedAt                DateTime?               @db.Timestamptz(3)
   customer                Customer                @relation(fields: [customerId], references: [id], onDelete: Restrict)
   leadSource              LeadSource?             @relation(fields: [leadSourceId], references: [id], onDelete: SetNull)
-  salesPic                AppUser?                @relation("OpportunitySalesPic", fields: [salesPicId], references: [id], onDelete: SetNull)
+  salesPic                SalesPic?               @relation("OpportunitySalesPic", fields: [salesPicId], references: [id], onDelete: SetNull)
   productCategory         ProductCategory?        @relation(fields: [productCategoryId], references: [id], onDelete: SetNull)
   communicationActivities CommunicationActivity[]
   purchaseOrders          PurchaseOrder[]
