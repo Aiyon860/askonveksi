@@ -211,7 +211,7 @@ export default async function CustomerDetailPage({
                       <FieldLabel htmlFor="salesPicId">Sales/PIC</FieldLabel>
                       <NativeSelect id="salesPicId" name="salesPicId" defaultValue={customer.salesPicId ?? ""} className="w-full" disabled={customerFieldsDisabled}>
                         <NativeSelectOption value="">Belum ditugaskan</NativeSelectOption>
-                        {customer.salesPic && !customer.salesPic.isActive && !formOptions.salesUsers.some((item) => item.id === customer.salesPicId) ? <NativeSelectOption value={customer.salesPic.id}>{customer.salesPic.name} (nonaktif)</NativeSelectOption> : null}
+                        {customer.salesPic && !formOptions.salesUsers.some((item) => item.id === customer.salesPicId) ? <NativeSelectOption value={customer.salesPic.id}>{customer.salesPic.name}{customer.salesPic.isActive ? "" : " (nonaktif)"}</NativeSelectOption> : null}
                         {formOptions.salesUsers.map((item) => <NativeSelectOption key={item.id} value={item.id}>{item.name}</NativeSelectOption>)}
                       </NativeSelect>
                     </Field>

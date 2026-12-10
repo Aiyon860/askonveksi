@@ -17,6 +17,8 @@ import {
   firstValidationMessage,
   invoiceSettingsSchema,
   productCategoryFieldsSchema,
+  salesPicPositionSchema,
+  salesPicUserSchema,
   sortableMasterDataFieldsSchema,
 } from "@/lib/crm/validation";
 import {
@@ -1137,5 +1139,93 @@ export async function updateBusinessProfileAction(formData: FormData) {
     revalidatePath("/master-data/business-profile");
     revalidateTag(SITE_LOGO_CACHE_TAG, { expire: 0 });
     return flashMessagePath("/master-data/business-profile", "notice", "Profil perusahaan berhasil diperbarui.");
+  });
+}
+
+const SALES_PICS_PATH = "/master-data/sales-pics";
+
+function revalidateSalesPics() {
+  revalidatePath(SALES_PICS_PATH);
+  revalidateTag("customer-form-options", { expire: 0 });
+}
+
+export async function createSalesPicAction(formData: FormData) {
+  return runRedirectingAction(SALES_PICS_PATH, async () => {
+    const actor = await requireActor(MASTER_DATA_ADMIN_ROLES);
+    const parsed = salesPicUserSchema.safeParse({ userId: formData.get("userId") });
+    if (!parsed.success) throw new UserFacingError(firstValidationMessage(parsed.error));
+    const target = await getPrismaClient().$transaction(async (tx) => {
+      const user = await tx.appUser.findUnique({
+        where: { id: parsed.data.userId },
+        select: { id: true, name: true, isActive: true, isSalesPic: true },
+      });
+      if (!user || !user.isActive) throw new UserFacingError("Pengguna aktif tidak ditemukan.");
+      if (user.isSalesPic) throw new UserFacingError("Pengguna ini sudah menjadi Sales/PIC.");
+      const lastItem = await tx.appUser.aggregate({
+        where: { isSalesPic: true },
+        _max: { salesPicPosition: true },
+      });
+      const updated = await tx.appUser.updateMany({
+        where: { id: user.id, isSalesPic: false },
+        data: { isSalesPic: true, salesPicPosition: (lastItem._max.salesPicPosition ?? -1) + 1 },
+      });
+      if (updated.count !== 1) throw new UserFacingError("Pengguna ini sudah menjadi Sales/PIC.");
+      await tx.auditEvent.create({ data: { actorId: actor.id, entityType: "AppUser", entityId: user.id, action: "SALES_PIC_ADDED", changedFields: ["isSalesPic", "salesPicPosition"] } });
+      return user;
+    }, MASTER_DATA_TRANSACTION_OPTIONS);
+    revalidateSalesPics();
+    return flashMessagePath(SALES_PICS_PATH, "notice", `${target.name} ditambahkan sebagai Sales/PIC.`);
+  });
+}
+
+export async function updateSalesPicPositionAction(formData: FormData) {
+  return runRedirectingAction(SALES_PICS_PATH, async () => {
+    const actor = await requireActor(MASTER_DATA_ADMIN_ROLES);
+    const parsed = salesPicPositionSchema.safeParse({
+      userId: formData.get("userId"),
+      position: formData.get("position"),
+    });
+    if (!parsed.success) throw new UserFacingError(firstValidationMessage(parsed.error));
+    const target = await getPrismaClient().$transaction(async (tx) => {
+      const user = await tx.appUser.findUnique({
+        where: { id: parsed.data.userId },
+        select: { id: true, name: true, isSalesPic: true, salesPicPosition: true },
+      });
+      if (!user || !user.isSalesPic) throw new UserFacingError("Sales/PIC tidak ditemukan.");
+      if (user.salesPicPosition !== parsed.data.position) {
+        await tx.appUser.updateMany({
+          where: { id: user.id, isSalesPic: true },
+          data: { salesPicPosition: parsed.data.position },
+        });
+        await tx.auditEvent.create({ data: { actorId: actor.id, entityType: "AppUser", entityId: user.id, action: "SALES_PIC_POSITION_UPDATED", changedFields: ["salesPicPosition"] } });
+      }
+      return user;
+    }, MASTER_DATA_TRANSACTION_OPTIONS);
+    revalidateSalesPics();
+    return flashMessagePath(SALES_PICS_PATH, "notice", `Urutan Sales/PIC ${target.name} berhasil diperbarui.`);
+  });
+}
+
+/** Menghapus dari master cukup mematikan flag; penugasan lama pada customer tetap menunjuk user ini dan tetap tampil. */
+export async function deleteSalesPicAction(formData: FormData) {
+  return runRedirectingAction(SALES_PICS_PATH, async () => {
+    const actor = await requireActor(MASTER_DATA_ADMIN_ROLES);
+    const parsed = salesPicUserSchema.safeParse({ userId: formData.get("userId") });
+    if (!parsed.success) throw new UserFacingError(firstValidationMessage(parsed.error));
+    const target = await getPrismaClient().$transaction(async (tx) => {
+      const user = await tx.appUser.findUnique({
+        where: { id: parsed.data.userId },
+        select: { id: true, name: true, isSalesPic: true },
+      });
+      if (!user || !user.isSalesPic) throw new UserFacingError("Sales/PIC tidak ditemukan.");
+      await tx.appUser.updateMany({
+        where: { id: user.id, isSalesPic: true },
+        data: { isSalesPic: false, salesPicPosition: 0 },
+      });
+      await tx.auditEvent.create({ data: { actorId: actor.id, entityType: "AppUser", entityId: user.id, action: "SALES_PIC_REMOVED", changedFields: ["isSalesPic", "salesPicPosition"] } });
+      return user;
+    }, MASTER_DATA_TRANSACTION_OPTIONS);
+    revalidateSalesPics();
+    return flashMessagePath(SALES_PICS_PATH, "notice", `${target.name} dihapus dari master Sales/PIC. Penugasan lama tetap tampil.`);
   });
 }

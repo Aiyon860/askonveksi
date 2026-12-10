@@ -319,6 +319,9 @@ model AppUser {
   /// role lain terkunci ke brand ini.
   brand                     Brand                     @default(ASKONVEKSI)
   isActive                  Boolean                   @default(true)
+  /// Master PIC: user yang ditandai Owner boleh dipilih sebagai Sales/PIC customer.
+  isSalesPic                Boolean                   @default(false)
+  salesPicPosition          Int                       @default(0)
   communicationActivities   CommunicationActivity[]
   customerReminderReceipts  CustomerReminderReceipt[]
   purchaseOrders            PurchaseOrder[]           @relation("PurchaseOrderCreatedBy")
@@ -354,6 +357,7 @@ model AppUser {
 
   @@index([role, isActive])
   @@index([brand, role, isActive])
+  @@index([isSalesPic, isActive])
 }
 
 model Expense {
