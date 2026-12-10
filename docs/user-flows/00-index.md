@@ -23,7 +23,7 @@ Pola password lokal: `{local-part}123` (contoh `michelle` → `michelle123`). Se
 | `michelle@mail.com` | `michelle123` | ADMIN_CUSTOMER | `/dashboard` | [TERVERIFIKASI-BROWSER] `evidence/01-login-admin-customer.png` |
 | `nina@mail.com` | `nina123` | ADMIN_PO | `/produksi` | [TERVERIFIKASI-BROWSER] `evidence/01-login-admin-po.png` |
 | `desainer@mail.com` | `desainer123` | DESIGNER | `/absensi` | [TERVERIFIKASI-BROWSER] `evidence/01-login-designer.png` |
-| `farel@mail.com` | `farel123` | ADMIN_SAGA | `/absensi` | [TERVERIFIKASI-BROWSER] `evidence/01-login-admin-saga.png` |
+| `farel@mail.com` | `farel123` | ADMIN_SAGA | `/dashboard` | [DARI-KODE-SAJA] landing Admin Saga sekarang `/dashboard`; bukti browser lama `evidence/01-login-admin-saga.png` masih menunjukkan `/absensi` dari perilaku sebelumnya |
 | `devd@example.com` | `devd123` | DEVELOPER | `/dashboard` | [TERVERIFIKASI-BROWSER] `evidence/01-login-developer.png` |
 | `devf@example.com` | `devf123` | DEVELOPER | `/dashboard` | [TERVERIFIKASI-BROWSER] API `signInWithPassword` (UI setara `devd`) |
 
@@ -33,8 +33,8 @@ Auth Supabase juga punya `desain@mail.com`, `adminsaga@mail.com` (belum dipetaka
 
 ### Catatan akses role
 
-- `hasRole()` selalu meloloskan `DEVELOPER`, `OWNER`, `KEUANGAN` selain daftar role spesifik (`lib/auth/permissions.ts:63-65`).
-- `DESIGNER` / `ADMIN_SAGA` = attendance-only (`isAttendanceOnly`).
+- `hasRole()` selalu meloloskan `DEVELOPER`, `OWNER`, `KEUANGAN` selain daftar role spesifik (`lib/auth/permissions.ts:68-70`).
+- `DESIGNER` = attendance-only (`isAttendanceOnly`). `ADMIN_SAGA` = gabungan penuh `ADMIN_CUSTOMER` + `ADMIN_PO` dengan brand efektif dipaksa `SAGA` (tanpa switch brand), landing `/dashboard`, dan tetap bisa absen mandiri (`/absensi`); laporan absensi tetap khusus Owner.
 - Menu nav ≠ seluruh aksi; aksi modal/detail tetap tercantum di baris fitur.
 
 ## Status dokumentasi

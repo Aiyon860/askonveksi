@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { forbidden } from "next/navigation";
 import { cache } from "react";
 
-import { BRAND_COOKIE, canSwitchBrand, type Brand } from "@/lib/brand/config";
+import { BRAND_COOKIE, canSwitchBrand, forcedBrandForRole, type Brand } from "@/lib/brand/config";
 import { setBrandContext } from "@/lib/brand/context";
 import { parseBrandCookie } from "@/lib/brand/cookie";
 import { getPrismaClient } from "@/lib/prisma";
@@ -88,7 +88,7 @@ const resolveCurrentActor = cache(async (): Promise<Actor | null> => {
     name: actor.name,
     role: actor.role,
     homeBrand: actor.brand,
-    brand: rememberedBrand ?? actor.brand,
+    brand: forcedBrandForRole(actor.role) ?? rememberedBrand ?? actor.brand,
     canSwitchBrand: switcher,
   };
 });

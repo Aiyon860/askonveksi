@@ -363,7 +363,7 @@ async function moveProduction(formData: FormData) {
     });
     if (!order || (order.status !== "ACTIVE" && order.status !== "COMPLETED")) throw new UserFacingError("Work Order tidak aktif atau tidak ditemukan.");
     if (order.version !== parsed.data.version) throw new UserFacingError("Work Order sudah berubah. Muat ulang halaman.");
-    const manager = actor.role === "DEVELOPER" || actor.role === "OWNER" || actor.role === "ADMIN_PO";
+    const manager = actor.role === "DEVELOPER" || actor.role === "OWNER" || actor.role === "ADMIN_PO" || actor.role === "ADMIN_SAGA";
 
     const targetStep = order.steps.find((step) => step.stage === parsed.data.targetStage);
     if (!targetStep) throw new UserFacingError("Tahap tujuan tidak termasuk alur Work Order.");
@@ -576,7 +576,7 @@ export async function assignProductionStepAction(formData: FormData) {
         select: { id: true, stage: true, assigneeId: true, workOrder: { select: { status: true } } },
       });
       if (!step || step.workOrder.status !== "ACTIVE") throw new UserFacingError("Tahap produksi tidak aktif atau tidak ditemukan.");
-      const manager = actor.role === "DEVELOPER" || actor.role === "OWNER" || actor.role === "ADMIN_PO";
+      const manager = actor.role === "DEVELOPER" || actor.role === "OWNER" || actor.role === "ADMIN_PO" || actor.role === "ADMIN_SAGA";
       if (!manager && (parsed.data.assigneeId !== actor.id || step.assigneeId)) throw new UserFacingError("Anda hanya dapat mengambil tahap yang belum memiliki PIC.");
 
       const assignee = await tx.appUser.findFirst({ where: { id: parsed.data.assigneeId, isActive: true }, select: { id: true, role: true, name: true } });

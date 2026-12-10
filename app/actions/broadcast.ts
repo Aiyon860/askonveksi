@@ -248,7 +248,7 @@ export async function importBroadcastDatesAction(formData: FormData) {
           select: { id: true },
         });
         const salesPicId = michelleUser?.id
-          ?? (actor.role === "ADMIN_CUSTOMER"
+          ?? ((actor.role === "ADMIN_CUSTOMER" || actor.role === "ADMIN_SAGA")
             ? actor.id
             : (await tx.appUser.findFirst({ where: { role: "ADMIN_CUSTOMER", isActive: true }, select: { id: true } }))?.id);
 

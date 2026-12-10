@@ -249,7 +249,7 @@ export const AppNav = memo(function AppNav({ role, onNavigate }: { role: AppRole
   const canViewAudit = isOwnerEquivalent;
   const canViewDashboard = canViewCrm;
   // Admin Customer hanya melihat modul Produksi (mode lihat saja); aksi tetap terbatas tim Produksi.
-  const canViewProduction = isOwnerEquivalent || role === "ADMIN_PO" || role === "ADMIN_CUSTOMER";
+  const canViewProduction = isOwnerEquivalent || role === "ADMIN_PO" || role === "ADMIN_CUSTOMER" || role === "ADMIN_SAGA";
   const canViewFinance = isOwnerEquivalent;
   const canClockIn = role !== "OWNER" && role !== "DEVELOPER";
   const canViewAttendanceReport = isOwnerEquivalent;

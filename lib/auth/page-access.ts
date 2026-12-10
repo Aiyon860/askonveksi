@@ -71,8 +71,9 @@ function matchesRule(pathname: string, rulePath: string) {
 /**
  * True bila role boleh membuka path tersebut. Dipakai guard layout `(app)`.
  *
- * Desainer dan Admin Saga hanya bertugas absen: semua path ditolak kecuali
- * `/absensi` (laporan absensi tetap milik Owner lewat aturan di atas).
+ * Desainer hanya bertugas absen: semua path ditolak kecuali `/absensi`
+ * (laporan absensi tetap milik Owner lewat aturan di atas). Admin Saga bukan
+ * attendance-only lagi; aksesnya mengikuti rule role gabungannya.
  */
 export function canAccessPath(role: AppRole, pathname: string | null | undefined) {
   if (!pathname) return true;
