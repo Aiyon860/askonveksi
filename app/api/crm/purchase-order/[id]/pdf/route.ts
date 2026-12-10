@@ -92,7 +92,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
               const { data } = await erpStorage(PO_DESIGNS_BUCKET).download(design.path);
               if (!data) return null;
               try {
-                return { kind: "PENJAHIT_DESIGN", label, originalName: design.originalName || label, contentType: "image/png", bytes: await normalizePdfImage(new Uint8Array(await data.arrayBuffer())), itemId: item.id as string | null };
+                return { kind: "PENJAHIT_DESIGN", label, originalName: design.originalName || label, contentType: "image/png", bytes: await normalizePdfImage(new Uint8Array(await data.arrayBuffer()), { trim: true }), itemId: item.id as string | null };
               } catch {
                 return { kind: "PENJAHIT_DESIGN", label, originalName: design.originalName || label, contentType: design.contentType || "image/png", bytes: new Uint8Array(), itemId: item.id as string | null };
               }
@@ -110,7 +110,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const { data } = await erpStorage(PO_DESIGNS_BUCKET).download(item.path);
     if (!data) return null;
     try {
-      return { kind: item.kind, label, originalName: item.originalName, contentType: "image/png", bytes: await normalizePdfImage(new Uint8Array(await data.arrayBuffer())), itemId };
+      return { kind: item.kind, label, originalName: item.originalName, contentType: "image/png", bytes: await normalizePdfImage(new Uint8Array(await data.arrayBuffer()), { trim: true }), itemId };
     } catch {
       return { kind: item.kind, label, originalName: item.originalName, contentType: item.contentType, bytes: new Uint8Array(), itemId };
     }
