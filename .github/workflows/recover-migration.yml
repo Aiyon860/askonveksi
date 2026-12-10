@@ -44,11 +44,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Binary prisma langsung: `npm exec prisma migrate resolve --rolled-back …`
+      # menelan --rolled-back sebagai flag npm sehingga perintah tidak pernah sampai ke Prisma.
       - name: Mark failed migration as rolled back
-        continue-on-error: true
         env:
           DIRECT_URL: ${{ secrets.DIRECT_URL }}
-        run: npm exec prisma migrate resolve --rolled-back "${{ inputs.migration }}"
+        run: ./node_modules/.bin/prisma migrate resolve --rolled-back "${{ inputs.migration }}"
 
       - name: Apply Prisma migrations
         if: inputs.mode == 'deploy'
