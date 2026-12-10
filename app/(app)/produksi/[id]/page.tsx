@@ -83,7 +83,7 @@ export default async function ProductionDetailPage({ params }: { params: Promise
             <CardContent>
               <ol className="flex flex-col gap-2">
                 {workOrder.steps.map((step) => {
-                  const candidates = users.filter((user) => user.role === "ADMIN_PO");
+                  const candidates = users.filter((user) => user.role === "ADMIN_PO" || user.role === "ADMIN_SAGA");
                   const canClaim = !canManage && !step.assignee && isStageRole(actor.role);
                   return (
                     <li key={step.id} className={cn("grid gap-3 rounded-lg border p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center", step.status === "ACTIVE" && "border-primary/25 bg-primary/5")}>

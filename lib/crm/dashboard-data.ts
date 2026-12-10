@@ -6,6 +6,7 @@ import { requireActor } from "@/lib/auth/session";
 import { resolveRequestBrand } from "@/lib/brand/request-brand";
 import { getPrismaClient } from "@/lib/prisma";
 import { formatCurrency, formatDate } from "@/lib/crm/format";
+import { resolveDashboardScope, type DashboardScope } from "@/lib/crm/dashboard-scope";
 
 export type DashboardQueryParams = {
   mode?: string | string[];
@@ -16,17 +17,7 @@ export type DashboardQueryParams = {
   categoryId?: string | string[];
 };
 
-// Cakupan data dashboard per peran. FULL = Owner/Developer/Keuangan,
-// CUSTOMER = Admin Customer (data pelanggan & CRM), PRODUCTION = Admin PO
-// (data order, produk, dan produksi). Nilai uang tetap disamarkan lewat
-// maskFinancialData untuk semua role non-Keuangan.
-export type DashboardScope = "FULL" | "CUSTOMER" | "PRODUCTION";
-
-export function resolveDashboardScope(role: string): DashboardScope {
-  if (role === "ADMIN_CUSTOMER") return "CUSTOMER";
-  if (role === "ADMIN_PO") return "PRODUCTION";
-  return "FULL";
-}
+export type { DashboardScope } from "@/lib/crm/dashboard-scope";
 
 export type FullDashboardData = {
   actor: {

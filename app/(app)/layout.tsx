@@ -15,9 +15,9 @@ export default async function ProtectedLayout({ children }: { children: React.Re
   // aturan role dari matriks terpusat. Pelanggaran dirender sebagai 403.
   const pathname = (await headers()).get("x-pathname");
   if (!canAccessPath(actor.role, pathname)) {
-    // Desainer dan Admin Saga memang hanya punya halaman Absen. Mengantar mereka
-    // ke sana lebih baik daripada menampilkan 403 di halaman yang tidak pernah
-    // boleh mereka buka — mis. saat bookmark lama masih menunjuk /dashboard.
+    // Desainer memang hanya punya halaman Absen. Mengantar mereka ke sana
+    // lebih baik daripada menampilkan 403 di halaman yang tidak pernah boleh
+    // mereka buka — mis. saat bookmark lama masih menunjuk /dashboard.
     if (isAttendanceOnly(actor.role)) redirect(landingPathForRole(actor.role));
     forbidden();
   }

@@ -1423,7 +1423,7 @@ export async function createProspectAction(formData: FormData) {
         select: { id: true },
       });
       const salesPicId = michelleUser?.id
-        ?? (actor.role === "ADMIN_CUSTOMER"
+        ?? ((actor.role === "ADMIN_CUSTOMER" || actor.role === "ADMIN_SAGA")
           ? actor.id
           : (await tx.appUser.findFirst({ where: { role: "ADMIN_CUSTOMER", isActive: true }, select: { id: true } }))?.id);
       if (!salesPicId) throw new UserFacingError("Admin Customer aktif tidak ditemukan.");
@@ -1683,7 +1683,7 @@ export async function createRepeatOrderAction(formData: FormData) {
     if (!customerId.success) throw new UserFacingError("Pilih customer lama.");
 
     const opportunity = await getPrismaClient().$transaction(async (tx) => {
-      const salesPicId = actor.role === "ADMIN_CUSTOMER"
+      const salesPicId = (actor.role === "ADMIN_CUSTOMER" || actor.role === "ADMIN_SAGA")
         ? actor.id
         : (await tx.appUser.findFirst({ where: { role: "ADMIN_CUSTOMER", isActive: true }, select: { id: true } }))?.id;
       if (!salesPicId) throw new UserFacingError("Admin Customer aktif tidak ditemukan.");

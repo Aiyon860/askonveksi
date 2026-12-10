@@ -8,11 +8,12 @@ import type { AppRole } from "@prisma/client";
  * sudah punya sesi, dan guard layout — wajib memakai fungsi ini agar tidak ada
  * role yang dikirim ke halaman yang justru menolaknya (403).
  *
- * Desainer dan Admin Saga hanya bertugas absen, jadi tidak pernah dikirim ke
- * dashboard. Admin PO langsung ke produksi sesuai alur kerjanya.
+ * Desainer hanya bertugas absen, jadi tidak pernah dikirim ke dashboard.
+ * Admin Saga memegang gabungan Admin Customer + Admin PO (brand SAGA) dan
+ * mendarat di dashboard seperti Admin Customer. Admin PO langsung ke produksi.
  */
 export function landingPathForRole(role: AppRole): string {
-  if (role === "DESIGNER" || role === "ADMIN_SAGA") return "/absensi";
+  if (role === "DESIGNER") return "/absensi";
   if (role === "ADMIN_PO") return "/produksi";
   return "/dashboard";
 }

@@ -7,7 +7,7 @@ import { flashMessagePath, UserFacingError, runRedirectingAction } from "@/lib/a
 import { landingPathForRole } from "@/lib/auth/landing-path";
 import { APP_ROLES } from "@/lib/auth/permissions";
 import { requireActor } from "@/lib/auth/session";
-import { BRAND_COOKIE, canSwitchBrand } from "@/lib/brand/config";
+import { BRAND_COOKIE, canSwitchBrand, forcedBrandForRole } from "@/lib/brand/config";
 import { brandCookieOptions, parseBrandCookie, serializeBrandCookie } from "@/lib/brand/cookie";
 import { firstValidationMessage, loginSchema, updatePasswordSchema } from "@/lib/crm/validation";
 import { getPrismaClient } from "@/lib/prisma";
@@ -48,7 +48,7 @@ export async function loginAction(formData: FormData) {
     const remembered = canSwitchBrand(profile.role)
       ? parseBrandCookie(cookieStore.get(BRAND_COOKIE)?.value, data.user.id)
       : null;
-    cookieStore.set(BRAND_COOKIE, serializeBrandCookie(remembered ?? profile.brand, data.user.id), brandCookieOptions());
+    cookieStore.set(BRAND_COOKIE, serializeBrandCookie(forcedBrandForRole(profile.role) ?? remembered ?? profile.brand, data.user.id), brandCookieOptions());
 
     return landingPathForRole(profile.role);
   });

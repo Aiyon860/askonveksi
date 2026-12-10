@@ -92,7 +92,7 @@ test("D2: pratinjau menampilkan PNG dan JPEG", () => {
 });
 
 test("G2: Admin Customer memakai daftar role khusus lihat tanpa hak ubah", () => {
-  assert.match(permissions, /PRODUCTION_ROLES = \["ADMIN_PO"\]/);
+  assert.match(permissions, /PRODUCTION_ROLES = \["ADMIN_PO", "ADMIN_SAGA"\]/);
   assert.match(permissions, /PRODUCTION_VIEW_ROLES = \[\.\.\.PRODUCTION_ROLES, "ADMIN_CUSTOMER"\]/);
   assert.match(permissions, /DETAIL_DESIGN_VIEW_ROLES = \[\.\.\.DETAIL_DESIGN_ROLES, "ADMIN_CUSTOMER"\]/);
   // Bacaan memakai daftar lihat, sedangkan aksi tetap PRODUCTION_ROLES.

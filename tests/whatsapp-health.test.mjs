@@ -75,7 +75,7 @@ test("status WhatsApp dipantau dari judul menu, bukan banner di setiap halaman",
   assert.doesNotMatch(shell, /<WhatsAppHealthMonitor role=/);
 });
 
-test("Admin Customer mengelola akun WhatsApp tanpa mendapat akses Data Master", async () => {
+test("Admin Customer dan Admin Saga mengelola akun WhatsApp tanpa mendapat akses Data Master", async () => {
   const [permissions, actions, data, nav] = await Promise.all([
     readFile(new URL("../lib/auth/permissions.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/actions/whatsapp.ts", import.meta.url), "utf8"),
@@ -83,7 +83,7 @@ test("Admin Customer mengelola akun WhatsApp tanpa mendapat akses Data Master", 
     readFile(new URL("../components/app-nav.tsx", import.meta.url), "utf8"),
   ]);
 
-  assert.match(permissions, /WHATSAPP_ACCOUNT_MANAGER_ROLES = \["ADMIN_CUSTOMER"\]/);
+  assert.match(permissions, /WHATSAPP_ACCOUNT_MANAGER_ROLES = \["ADMIN_CUSTOMER", "ADMIN_SAGA"\]/);
   assert.equal(actions.match(/requireActor\(WHATSAPP_ACCOUNT_MANAGER_ROLES\)/g)?.length, 5);
   assert.match(data, /requireActor\(WHATSAPP_ACCOUNT_MANAGER_ROLES\)/);
   assert.match(nav, /<span>WhatsApp<\/span>/);

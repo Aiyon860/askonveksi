@@ -226,6 +226,7 @@ export function DashboardContentClient({ initialData }: { initialData: FullDashb
   const isFullScope = scope === "FULL";
   const isCustomerScope = scope === "CUSTOMER";
   const isProductionScope = scope === "PRODUCTION";
+  const isSagaScope = scope === "SAGA";
   // UI States
   // Default: semua metrik yang boleh dilihat tampil bersamaan agar perbandingan
   // langsung terlihat; lencana metrik dipakai untuk mengisolasi satu garis.
@@ -276,11 +277,11 @@ export function DashboardContentClient({ initialData }: { initialData: FullDashb
   // diakses (Keuangan, Data Master, Pengaturan) tidak ditampilkan ke admin.
   const scopedMenus = useMemo(() => {
     if (isFullScope) return SEARCHABLE_MENUS;
-    const allowedHrefs = isCustomerScope
+    const allowedHrefs = isCustomerScope || isSagaScope
       ? ["/dashboard", "/crm", "/customers", "/crm/purchase-orders", "/crm/sales-orders", "/crm/follow-up", "/whatsapp", "/campaigns", "/produksi"]
       : ["/dashboard", "/crm/purchase-orders", "/crm/sales-orders", "/produksi"];
     return SEARCHABLE_MENUS.filter((menu) => allowedHrefs.includes(menu.href));
-  }, [isFullScope, isCustomerScope]);
+  }, [isFullScope, isCustomerScope, isSagaScope]);
 
   // Filtered menus for search
   const filteredMenus = useMemo(() => {
@@ -1101,7 +1102,7 @@ export function DashboardContentClient({ initialData }: { initialData: FullDashb
         )}
 
         {/* Card 7: SPK Aktif (Orange Tint) — khusus dashboard produksi */}
-        {isProductionScope && (
+        {(isProductionScope || isSagaScope) && (
         <div className="relative flex flex-col justify-between rounded-2xl neu-card neu-card-orange p-6">
           <div className="flex items-center justify-between">
             <div className="flex size-14 items-center justify-center rounded-2xl neu-icon-orange text-white">
@@ -1127,7 +1128,7 @@ export function DashboardContentClient({ initialData }: { initialData: FullDashb
         )}
 
         {/* Card 8: Pesanan Terlambat (Amber Tint) — khusus dashboard produksi */}
-        {isProductionScope && (
+        {(isProductionScope || isSagaScope) && (
         <div className="relative flex flex-col justify-between rounded-2xl neu-card neu-card-amber p-6">
           <div className="flex items-center justify-between">
             <div className="flex size-14 items-center justify-center rounded-2xl neu-icon-amber text-white">

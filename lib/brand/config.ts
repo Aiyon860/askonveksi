@@ -22,6 +22,11 @@ export function canSwitchBrand(role: AppRole) {
   return (BRAND_SWITCH_ROLES as readonly AppRole[]).includes(role);
 }
 
+/** Brand yang dikunci untuk role tertentu, atau null bila bebas mengikuti akun/cookie. */
+export function forcedBrandForRole(role: AppRole): Brand | null {
+  return role === "ADMIN_SAGA" ? "SAGA" : null;
+}
+
 export function isBrand(value: unknown): value is Brand {
   return value === "ASKONVEKSI" || value === "SAGA";
 }

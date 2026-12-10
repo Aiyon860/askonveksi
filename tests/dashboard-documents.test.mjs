@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const [dataSource, dashboardDataSource, dashboardSource, analyticsSource] = await Promise.all([
+const [dataSource, dashboardDataSource, dashboardSource, analyticsSource, dashboardScopeSource] = await Promise.all([
   readFile(new URL("../lib/crm/data.ts", import.meta.url), "utf8"),
   readFile(new URL("../lib/crm/dashboard-data.ts", import.meta.url), "utf8"),
   readFile(new URL("../components/dashboard/dashboard-content-client.tsx", import.meta.url), "utf8"),
   readFile(new URL("../lib/crm/analytics-data.ts", import.meta.url), "utf8"),
+  readFile(new URL("../lib/crm/dashboard-scope.ts", import.meta.url), "utf8"),
 ]);
 const [permissionsSource, loginSource, authActionsSource, navSource, dashboardPageSource] = await Promise.all([
   readFile(new URL("../lib/auth/permissions.ts", import.meta.url), "utf8"),
@@ -154,11 +155,12 @@ test("analytics menghitung overdue dan due-today dalam satu query dengan batas w
   assert.match(block, /then\(\(\[counts\]\) => \[counts\?\.overdueCount \?\? 0, counts\?\.dueTodayCount \?\? 0\] as const\)/);
 });
 
-test("dashboard per peran: Admin Customer fokus customer, Admin PO fokus produksi", () => {
+test("dashboard per peran: Admin Customer fokus customer, Admin PO fokus produksi, Admin Saga gabungan", () => {
   // Cakupan ditentukan server agar konten dashboard tidak bisa ditebak client.
-  assert.match(dashboardDataSource, /export function resolveDashboardScope\(role: string\): DashboardScope/);
-  assert.match(dashboardDataSource, /if \(role === "ADMIN_CUSTOMER"\) return "CUSTOMER";/);
-  assert.match(dashboardDataSource, /if \(role === "ADMIN_PO"\) return "PRODUCTION";/);
+  assert.match(dashboardScopeSource, /export function resolveDashboardScope\(role: string\): DashboardScope/);
+  assert.match(dashboardScopeSource, /if \(role === "ADMIN_CUSTOMER"\) return "CUSTOMER";/);
+  assert.match(dashboardScopeSource, /if \(role === "ADMIN_PO"\) return "PRODUCTION";/);
+  assert.match(dashboardScopeSource, /if \(role === "ADMIN_SAGA"\) return "SAGA";/);
   assert.match(dashboardDataSource, /dashboardScope,\n    canViewFinancialData,/);
   assert.match(dashboardSource, /const scope = data\.dashboardScope \?\? "FULL";/);
   // Admin PO tidak menerima kartu customer/CRM; Admin Customer tidak menerima kartu produk.
