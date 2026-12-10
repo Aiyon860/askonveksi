@@ -2411,8 +2411,9 @@ export async function recordPurchaseOrderDepositAction(_prevState: CrmActionStat
  * Aksi terpisah dari form PO supaya data customer tidak ikut tersentuh dan alur
  * revisi PO tidak terpicu.
  * Kunci form per item: `deadline-<itemId>` ("" = kosong), `designs-<itemId>` (0..n file),
- * `sampleQty-<itemId>` (minimal 1, default 1), `sampleSize-<itemId>` (wajib, maks 40 karakter),
- * `sampleSleeve-<itemId>` (wajib: PENDEK|PANJANG, menentukan baris tabel ukuran PDF penjahit).
+ * `sampleQty-<itemId>` (0 = tanpa sample, ukuran & lengan ikut dikosongkan; > 0 mewajibkan
+ * `sampleSize-<itemId>`, maks 40 karakter, dan `sampleSleeve-<itemId>`: PENDEK|PANJANG,
+ * menentukan baris tabel ukuran PDF penjahit). Tanpa kunci QTY, ketiga field sample tidak diubah.
  * Hapus per gambar: `removeDesign-<designId>` = "1".
  */
 const PENJAHIT_DESIGN_MAX_PER_ITEM = 10;
@@ -2468,7 +2469,7 @@ export async function savePenjahitPlanAction(_prevState: CrmActionState, formDat
     const deadlines = new Map<string, Date | null>();
     const sampleQtys = new Map<string, number>();
     const sampleSizes = new Map<string, string | null>();
-    const sampleSleeves = new Map<string, "PENDEK" | "PANJANG">();
+    const sampleSleeves = new Map<string, "PENDEK" | "PANJANG" | null>();
     const uploads: PenjahitDesignUpload[] = [];
     // Desain yang dihapus per id (bukan per item) karena satu item boleh punya banyak gambar.
     const removals: Array<{ designId: string; itemId: string; oldPath: string }> = [];
@@ -2481,20 +2482,27 @@ export async function savePenjahitPlanAction(_prevState: CrmActionState, formDat
       if (typeof rawDeadline === "string") deadlines.set(item.id, optionalDate(rawDeadline.trim() || undefined));
 
       const rawSampleQty = formData.get(`sampleQty-${item.id}`);
+      // Kunci QTY selalu ada di dialog dan menjadi penentu sample: 0 = tanpa sample
+      // (ukuran & lengan dikosongkan, kunci boleh absen karena field-nya disabled),
+      // > 0 mewajibkan ukuran dan lengan. Tanpa kunci QTY, sample tidak diubah.
       if (typeof rawSampleQty === "string") {
         const qty = Number(rawSampleQty);
-        if (!Number.isInteger(qty) || qty < 1) throw new UserFacingError(`QTY sample ${item.name} harus berupa bilangan bulat minimal 1.`);
-        sampleQtys.set(item.id, Math.min(qty, 9999));
+        if (!Number.isInteger(qty) || qty < 0) throw new UserFacingError(`QTY sample ${item.name} harus berupa bilangan bulat minimal 0.`);
+        const cappedQty = Math.min(qty, 9999);
+        sampleQtys.set(item.id, cappedQty);
+        if (cappedQty === 0) {
+          sampleSizes.set(item.id, null);
+          sampleSleeves.set(item.id, null);
+        } else {
+          const rawSampleSize = formData.get(`sampleSize-${item.id}`);
+          const size = typeof rawSampleSize === "string" ? rawSampleSize.trim().slice(0, 40) : "";
+          if (!size) throw new UserFacingError(`Ukuran sample ${item.name} wajib diisi.`);
+          sampleSizes.set(item.id, size);
+          const rawSampleSleeve = formData.get(`sampleSleeve-${item.id}`);
+          if (rawSampleSleeve === "PENDEK" || rawSampleSleeve === "PANJANG") sampleSleeves.set(item.id, rawSampleSleeve);
+          else throw new UserFacingError(`Lengan sample ${item.name} wajib dipilih.`);
+        }
       }
-      const rawSampleSize = formData.get(`sampleSize-${item.id}`);
-      if (typeof rawSampleSize === "string") {
-        const size = rawSampleSize.trim().slice(0, 40);
-        if (!size) throw new UserFacingError(`Ukuran sample ${item.name} wajib diisi.`);
-        sampleSizes.set(item.id, size);
-      }
-      const rawSampleSleeve = formData.get(`sampleSleeve-${item.id}`);
-      if (rawSampleSleeve === "PENDEK" || rawSampleSleeve === "PANJANG") sampleSleeves.set(item.id, rawSampleSleeve);
-      else throw new UserFacingError(`Lengan sample ${item.name} wajib dipilih.`);
 
       const files = formData.getAll(`designs-${item.id}`).filter((entry): entry is File => entry instanceof File && entry.size > 0);
       const existing = designsByItem.get(item.id) ?? [];
@@ -2799,15 +2807,18 @@ export async function createPurchaseOrderRevisionAction(_prevState: FormActionSt
               data: { status: "SUPERSEDED", version: { increment: 1 } },
             });
         if (locked.count !== 1) throw new UserFacingError("PO sudah berubah. Muat ulang halaman.");
-        // Versi desain terakhir tiap produk PO sumber ditempelkan ke item baru pada posisi
-        // yang sama. Path berkas dipakai bersama, jadi tidak ada gambar yang dihapus/disalin.
+        // Data penjahit & desain disalin per identitas produk (form key = ID item sumber),
+        // bukan per posisi, supaya reorder produk tidak menukar sample/desain antar produk.
+        // Produk baru (key bukan ID sumber) tidak mendapat salinan. Path berkas dipakai
+        // bersama, jadi tidak ada gambar yang dihapus/disalin.
+        const sourceById = new Map(source.items.map((item) => [item.id, item] as const));
         const latestSourceDesign = new Map(
           (source.designTask?.revisions ?? [])
             .filter((revision, index, all) => all.findIndex((entry) => entry.itemId === revision.itemId) === index)
             .map((revision) => [revision.itemId, revision] as const),
         );
-        const carriedDesignRevisions = preparedItems.flatMap((item, position) => {
-          const sourceItemId = source.items[position]?.id;
+        const carriedDesignRevisions = preparedItems.flatMap((item) => {
+          const sourceItemId = sourceById.get(item.key)?.id;
           const design = sourceItemId ? latestSourceDesign.get(sourceItemId) : undefined;
           if (!design || !design.attachments.length) return [];
           return [{
@@ -2823,7 +2834,7 @@ export async function createPurchaseOrderRevisionAction(_prevState: FormActionSt
         for (const upload of revisionDesignUploads) {
           const item = preparedItems[upload.position];
           if (!item) continue;
-          const sourceItemId = source.items[upload.position]?.id;
+          const sourceItemId = sourceById.get(item.key)?.id;
           const carried = sourceItemId ? latestSourceDesign.get(sourceItemId) : undefined;
           designRevisions.push({
             itemId: item.itemId,
@@ -2875,17 +2886,17 @@ export async function createPurchaseOrderRevisionAction(_prevState: FormActionSt
                 material: item.material,
                 baseColor: item.baseColor,
                 variationColor: item.variationColor ?? null,
-                penjahitDeadline: source.items[position]?.penjahitDeadline ?? null,
-                sampleQty: source.items[position]?.sampleQty ?? 1,
-                sampleSize: source.items[position]?.sampleSize ?? null,
-                sampleSleeve: source.items[position]?.sampleSleeve ?? null,
+                penjahitDeadline: sourceById.get(item.key)?.penjahitDeadline ?? null,
+                sampleQty: sourceById.get(item.key)?.sampleQty ?? 0,
+                sampleSize: sourceById.get(item.key)?.sampleSize ?? null,
+                sampleSleeve: sourceById.get(item.key)?.sampleSleeve ?? null,
                 productCategoryId: itemCategories[position]?.productCategoryId ?? null,
                 garmentType: itemCategories[position]?.garmentType ?? category.garmentType,
                 decorationMethods: [...new Set(item.decorationMethods)],
                 designNotes: item.designNotes,
-                // Gambar penjahit disalin per posisi (path sama, item baru).
+                // Gambar penjahit disalin per identitas produk (path sama, item baru).
                 designs: {
-                  create: (source.items[position]?.designs ?? []).map((design) => ({
+                  create: (sourceById.get(item.key)?.designs ?? []).map((design) => ({
                     position: design.position,
                     path: design.path,
                     originalName: design.originalName,

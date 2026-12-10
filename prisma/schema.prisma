@@ -837,7 +837,7 @@ model PurchaseOrderItem {
   designNotes        String?                   @db.Text
   // Sprint 11 (R3): deadline penjahit per produk.
   penjahitDeadline   DateTime?                 @db.Date
-  // Sampel per produk: hanya dipakai PDF penjahit (baris NOTE); qty selalu minimal 1.
+  // Sampel per produk: hanya dipakai PDF penjahit (baris NOTE); qty 0 = tanpa sample (ukuran & lengan kosong).
   // sampleSleeve menentukan baris PENDEK/PANJANG yang menerima qty sampel di size chart.
   sampleQty          Int                       @default(1)
   sampleSize         String?                   @db.VarChar(40)

@@ -519,6 +519,9 @@ const purchaseOrderInPlaceRosterSchema = z.object({
 });
 
 const purchaseOrderInPlaceItemSchema = z.object({
+  // Identitas item submitting form (ID item PO) — pencocokan server berbasis ID, bukan posisi,
+  // supaya reorder hanya mengubah position, bukan menukar isi antar produk.
+  key: z.string().trim().min(1).max(40),
   name: z.string().trim().min(2, "Nama produk wajib diisi.").max(120),
   pola: z.string().trim().min(2, "Pola wajib diisi.").max(120),
   material: z.string().trim().min(2, "Bahan wajib diisi.").max(120),

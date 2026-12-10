@@ -33,14 +33,20 @@ export type PenjahitPlanItem = {
 const MAX_DESIGNS_PER_ITEM = 10;
 const DESIGN_ACCEPT = "image/png,image/jpeg";
 
+/** Produk dianggap punya sample bila ukuran tersimpan terisi dan QTY tersimpan > 0; selain itu tampil QTY 0 (tanpa sample). */
+function hasStoredSample(item: PenjahitPlanItem) {
+  return Boolean(item.sampleSize?.trim()) && (item.sampleQty ?? 1) > 0;
+}
+
 /**
  * Section field penjahit — Deadline Penjahit per item, QTY & ukuran & lengan sample, dan desain
  * penjahit. Dipakai di dalam dialog Edit PO supaya semua koreksi pasca-sepakati berada di
  * satu tempat.
  *
  * Semua isian memakai `defaultValue` dari data server (bukan state yang diisi saat tombol
- * diklik), jadi nilai lama selalu tampil apa adanya saat dialog dibuka. Dialog me-remount
- * section ini tiap kali dibuka sehingga input file & centang hapus ikut ter-reset.
+ * diklik), jadi nilai lama selalu tampil apa adanya saat dialog dibuka — kecuali QTY sample
+ * yang dikontrol agar ukuran/lengan bisa mati saat QTY 0. Dialog me-remount section ini tiap
+ * kali dibuka sehingga input file & centang hapus ikut ter-reset.
  */
 export function PenjahitPlanSection({
   purchaseOrderId,
@@ -58,6 +64,14 @@ export function PenjahitPlanSection({
 }) {
   const router = useRouter();
   const [fileNames, setFileNames] = useState<Record<string, string[]>>({});
+  // QTY sample dikontrol agar ukuran & lengan bisa dinonaktifkan saat QTY 0 (tanpa sample).
+  // Nilai awal mengikuti data server; dialog di-remount tiap dibuka sehingga state selalu segar.
+  const [sampleQtys, setSampleQtys] = useState<Record<string, string>>(() =>
+    Object.fromEntries(items.map((item) => [item.id, String(hasStoredSample(item) ? item.sampleQty ?? 1 : 0)])),
+  );
+  const sampleQtyValue = (item: PenjahitPlanItem) =>
+    sampleQtys[item.id] ?? String(hasStoredSample(item) ? item.sampleQty ?? 1 : 0);
+  const sampleEnabled = (item: PenjahitPlanItem) => Number(sampleQtyValue(item)) > 0;
 
   const [state, formAction, pending] = useActionState(async (prevState: { error: string | null; success: boolean }, formData: FormData) => {
     // Notifikasi proses: upload desain bisa lama, jadi beri umpan balik toast
@@ -170,28 +184,30 @@ export function PenjahitPlanSection({
                     id={`penjahit-sample-qty-${item.id}`}
                     name={`sampleQty-${item.id}`}
                     type="number"
-                    min={1}
-                    defaultValue={String(item.sampleQty ?? 1)}
+                    inputMode="numeric"
+                    min={0}
+                    value={sampleQtyValue(item)}
+                    onChange={(event) => setSampleQtys((prev) => ({ ...prev, [item.id]: event.currentTarget.value }))}
                   />
                 </Field>
                 <Field>
-                  <FieldLabel htmlFor={`penjahit-sample-size-${item.id}`} required>Ukuran sample</FieldLabel>
+                  <FieldLabel htmlFor={`penjahit-sample-size-${item.id}`}>Ukuran sample</FieldLabel>
                   <Input
                     id={`penjahit-sample-size-${item.id}`}
                     name={`sampleSize-${item.id}`}
                     type="text"
-                    required
+                    disabled={!sampleEnabled(item)}
                     maxLength={40}
                     defaultValue={item.sampleSize ?? ""}
                     placeholder="Mis. M"
                   />
                 </Field>
                 <Field>
-                  <FieldLabel htmlFor={`penjahit-sample-sleeve-${item.id}`} required>Lengan sample</FieldLabel>
+                  <FieldLabel htmlFor={`penjahit-sample-sleeve-${item.id}`}>Lengan sample</FieldLabel>
                   <NativeSelect
                     id={`penjahit-sample-sleeve-${item.id}`}
                     name={`sampleSleeve-${item.id}`}
-                    required
+                    disabled={!sampleEnabled(item)}
                     defaultValue={item.sampleSleeve ?? ""}
                   >
                     <NativeSelectOption value="" disabled>Pilih lengan</NativeSelectOption>
@@ -201,8 +217,9 @@ export function PenjahitPlanSection({
                 </Field>
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
-                Sampel tampil di NOTE PDF penjahit sebagai &quot;SAMPLE SIZE ... JML ...&quot; dan tidak dicetak di PDF customer. Lengan menentukan baris
-                PENDEK/PANJANG di tabel ukuran yang menerima qty sampel.
+                QTY sample 0 berarti produk ini tanpa sample: ukuran dan lengan tidak wajib dan tidak dicetak. Bila QTY lebih dari 0, ukuran dan
+                lengan sample wajib diisi. Sampel tampil di NOTE PDF penjahit sebagai &quot;SAMPLE SIZE ... JML ...&quot; dan tidak dicetak di PDF
+                customer. Lengan menentukan baris PENDEK/PANJANG di tabel ukuran yang menerima qty sampel.
               </p>
               {item.designs.length ? (
                 <div className="mt-3 flex flex-wrap items-start gap-3">
