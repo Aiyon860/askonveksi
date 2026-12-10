@@ -1,0 +1,63 @@
+name: Recover Prisma migration (manual)
+
+# One-off recovery untuk migration yang gagal di tengah jalan (P3009).
+# Jalankan manual dari tab Actions; pilih mode "resolve" untuk hanya menandai
+# migration gagal sebagai rolled-back, atau "deploy" untuk langsung meneruskan
+# ke prisma migrate deploy setelah resolve.
+
+on:
+  workflow_dispatch:
+    inputs:
+      migration:
+        description: "Nama folder migration yang gagal"
+        required: true
+        default: "20261210010000_sales_pic_free_master"
+      mode:
+        description: "resolve = tandai rolled-back saja; deploy = resolve lalu migrate deploy"
+        required: true
+        type: choice
+        default: "deploy"
+        options:
+          - deploy
+          - resolve
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '24'
+
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Mark failed migration as rolled back
+        continue-on-error: true
+        env:
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+        run: npm exec prisma migrate resolve --rolled-back "${{ inputs.migration }}"
+
+      - name: Apply Prisma migrations
+        if: inputs.mode == 'deploy'
+        env:
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+        run: npm exec prisma migrate deploy
+
+      - name: Show migration status
+        if: always()
+        env:
+          DIRECT_URL: ${{ secrets.DIRECT_URL }}
+        run: npm exec prisma migrate status
