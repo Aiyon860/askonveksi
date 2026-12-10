@@ -1,7 +1,7 @@
 import "server-only";
 
 import { GARMENT_TYPE_LABEL } from "@/lib/crm/constants";
-import { getCustomerTypes, getGarmentSizes, getLeadSources, getPaymentMethods, getProductCategories } from "@/lib/master-data";
+import { getCustomerTypes, getGarmentSizes, getLeadSources, getPaymentMethods, getProductCategories, getSalesPics } from "@/lib/master-data";
 import type { ExportColumn, ExportDatasetResult, ExportRow } from "@/lib/export/types";
 
 function row(cells: ExportRow["cells"]): ExportRow {
@@ -62,6 +62,15 @@ export async function loadUkuranPakaian(): Promise<ExportDatasetResult> {
   };
 }
 
+export async function loadSalesPic(): Promise<ExportDatasetResult> {
+  const items = await getSalesPics();
+  return {
+    rows: items.map((item, index) => row([index + 1, item.name, item.description ?? "", item._count.customers])),
+    total: items.length,
+    filterSummary: "Semua Sales/PIC",
+  };
+}
+
 export async function loadMetodePembayaran(): Promise<ExportDatasetResult> {
   const items = await getPaymentMethods();
   return {
@@ -77,4 +86,5 @@ export const MASTER_COLUMNS = {
   kategoriProduk: PRODUCT_CATEGORY_COLUMNS,
   ukuranPakaian: autoNumberColumns(NAME_COLUMNS, "Transaksi"),
   metodePembayaran: autoNumberColumns(NAME_COLUMNS, "Transaksi"),
+  salesPic: autoNumberColumns(NAME_COLUMNS, "Penugasan"),
 };

@@ -42,6 +42,7 @@ import {
   loadJenisCustomer,
   loadKategoriProduk,
   loadMetodePembayaran,
+  loadSalesPic,
   loadSumberLead,
   loadUkuranPakaian,
 } from "@/lib/export/datasets/master";
@@ -217,6 +218,14 @@ export const EXPORT_DATASETS = {
     columns: MASTER_COLUMNS.metodePembayaran,
     paged: false,
     load: loadMetodePembayaran,
+  },
+  "master-sales-pic": {
+    title: "Sales/PIC",
+    sheetName: "Sales/PIC",
+    subject: "sales-pic",
+    columns: MASTER_COLUMNS.salesPic,
+    paged: false,
+    load: loadSalesPic,
   },
 } as const satisfies Record<string, ExportDatasetDefinition>;
 

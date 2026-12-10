@@ -17,8 +17,6 @@ import {
   firstValidationMessage,
   invoiceSettingsSchema,
   productCategoryFieldsSchema,
-  salesPicPositionSchema,
-  salesPicUserSchema,
   sortableMasterDataFieldsSchema,
 } from "@/lib/crm/validation";
 import {
@@ -53,7 +51,7 @@ function fields(formData: FormData) {
   return { name: formData.get("name"), description: formData.get("description"), position: formData.get("position") };
 }
 
-async function assertUniqueName(kind: "customerType" | "leadSource" | "paymentMethod" | "productCategory", name: string, excludedId?: string) {
+async function assertUniqueName(kind: "customerType" | "leadSource" | "paymentMethod" | "productCategory" | "salesPic", name: string, excludedId?: string) {
   const prisma = getPrismaClient();
   const where = { name: { equals: name, mode: "insensitive" as const }, ...(excludedId ? { id: { not: excludedId } } : {}) };
   const existing = kind === "customerType"
@@ -62,7 +60,9 @@ async function assertUniqueName(kind: "customerType" | "leadSource" | "paymentMe
       ? await prisma.leadSource.findFirst({ where, select: { id: true } })
       : kind === "productCategory"
         ? await prisma.productCategory.findFirst({ where, select: { id: true } })
-        : await prisma.paymentMethod.findFirst({ where, select: { id: true } });
+        : kind === "salesPic"
+          ? await prisma.salesPic.findFirst({ where, select: { id: true } })
+          : await prisma.paymentMethod.findFirst({ where, select: { id: true } });
   if (existing) throw new UserFacingError("Nama sudah digunakan. Gunakan nama lain.");
 }
 
@@ -670,7 +670,7 @@ export async function bulkUpdateGarmentSizesAction(formData: FormData) {
   });
 }
 
-async function countUsed(kind: "customerType" | "leadSource" | "garmentSize" | "paymentMethod" | "productCategory", id: string) {
+async function countUsed(kind: "customerType" | "leadSource" | "garmentSize" | "paymentMethod" | "productCategory" | "salesPic", id: string) {
   const prisma = getPrismaClient();
   if (kind === "customerType") {
     return prisma.customer.count({ where: { customerTypeId: id } });
@@ -682,6 +682,13 @@ async function countUsed(kind: "customerType" | "leadSource" | "garmentSize" | "
     const [customers, opportunities] = await Promise.all([
       prisma.customer.count({ where: { leadSourceId: id } }),
       prisma.opportunity.count({ where: { leadSourceId: id } }),
+    ]);
+    return customers + opportunities;
+  }
+  if (kind === "salesPic") {
+    const [customers, opportunities] = await Promise.all([
+      prisma.customer.count({ where: { salesPicId: id } }),
+      prisma.opportunity.count({ where: { salesPicId: id } }),
     ]);
     return customers + opportunities;
   }
@@ -1146,86 +1153,180 @@ const SALES_PICS_PATH = "/master-data/sales-pics";
 
 function revalidateSalesPics() {
   revalidatePath(SALES_PICS_PATH);
+  revalidatePath("/customers");
+  revalidatePath("/crm");
   revalidateTag("customer-form-options", { expire: 0 });
+}
+
+async function importSalesPicRows(actorId: string, rows: MasterDataExcelRow[]) {
+  await getPrismaClient().$transaction(async (tx) => {
+    const currentItems = await tx.salesPic.findMany({
+      select: { id: true, name: true, description: true, position: true, isActive: true },
+      orderBy: [{ position: "asc" }, { name: "asc" }],
+    });
+    const currentByName = new Map(currentItems.map((item) => [item.name.toLocaleLowerCase("id-ID"), item]));
+    if (currentByName.size !== currentItems.length) throw new UserFacingError("Data Sales/PIC memiliki nama duplikat. Rapikan data sebelum import.");
+
+    const importedIds = new Set<string>();
+    for (const [position, row] of rows.entries()) {
+      const current = currentByName.get(row.name.toLocaleLowerCase("id-ID"));
+      if (!current) {
+        const created = await tx.salesPic.create({ data: { ...row, position }, select: { id: true } });
+        importedIds.add(created.id);
+        await tx.auditEvent.create({ data: { actorId, entityType: "SalesPic", entityId: created.id, action: "SALES_PIC_CREATED", changedFields: ["name", "description", "position"] } });
+        continue;
+      }
+      importedIds.add(current.id);
+      const changedFields = [
+        current.name !== row.name ? "name" : null,
+        current.description !== row.description ? "description" : null,
+        current.position !== position ? "position" : null,
+        !current.isActive ? "isActive" : null,
+      ].filter((field): field is string => field !== null);
+      if (!changedFields.length) continue;
+      await tx.salesPic.update({ where: { id: current.id }, data: { name: row.name, description: row.description, position, isActive: true } });
+      await tx.auditEvent.create({ data: { actorId, entityType: "SalesPic", entityId: current.id, action: "SALES_PIC_UPDATED", changedFields } });
+    }
+
+    let position = rows.length;
+    for (const item of currentItems) {
+      if (importedIds.has(item.id)) continue;
+      if (item.position === position) {
+        position += 1;
+        continue;
+      }
+      await tx.salesPic.update({ where: { id: item.id }, data: { position } });
+      await tx.auditEvent.create({ data: { actorId, entityType: "SalesPic", entityId: item.id, action: "SALES_PIC_UPDATED", changedFields: ["position"] } });
+      position += 1;
+    }
+  }, MASTER_DATA_TRANSACTION_OPTIONS);
 }
 
 export async function createSalesPicAction(formData: FormData) {
   return runRedirectingAction(SALES_PICS_PATH, async () => {
     const actor = await requireActor(MASTER_DATA_ADMIN_ROLES);
-    const parsed = salesPicUserSchema.safeParse({ userId: formData.get("userId") });
+    const parsed = sortableMasterDataFieldsSchema.safeParse(fields(formData));
     if (!parsed.success) throw new UserFacingError(firstValidationMessage(parsed.error));
-    const target = await getPrismaClient().$transaction(async (tx) => {
-      const user = await tx.appUser.findUnique({
-        where: { id: parsed.data.userId },
-        select: { id: true, name: true, isActive: true, isSalesPic: true },
+    await assertUniqueName("salesPic", parsed.data.name);
+    await getPrismaClient().$transaction(async (tx) => {
+      const lastItem = await tx.salesPic.aggregate({ _max: { position: true } });
+      const created = await tx.salesPic.create({
+        data: { ...parsed.data, position: (lastItem._max.position ?? -1) + 1 },
+        select: { id: true },
       });
-      if (!user || !user.isActive) throw new UserFacingError("Pengguna aktif tidak ditemukan.");
-      if (user.isSalesPic) throw new UserFacingError("Pengguna ini sudah menjadi Sales/PIC.");
-      const lastItem = await tx.appUser.aggregate({
-        where: { isSalesPic: true },
-        _max: { salesPicPosition: true },
-      });
-      const updated = await tx.appUser.updateMany({
-        where: { id: user.id, isSalesPic: false },
-        data: { isSalesPic: true, salesPicPosition: (lastItem._max.salesPicPosition ?? -1) + 1 },
-      });
-      if (updated.count !== 1) throw new UserFacingError("Pengguna ini sudah menjadi Sales/PIC.");
-      await tx.auditEvent.create({ data: { actorId: actor.id, entityType: "AppUser", entityId: user.id, action: "SALES_PIC_ADDED", changedFields: ["isSalesPic", "salesPicPosition"] } });
-      return user;
+      await tx.auditEvent.create({ data: { actorId: actor.id, entityType: "SalesPic", entityId: created.id, action: "SALES_PIC_CREATED", changedFields: ["name", "description", "position"] } });
     }, MASTER_DATA_TRANSACTION_OPTIONS);
     revalidateSalesPics();
-    return flashMessagePath(SALES_PICS_PATH, "notice", `${target.name} ditambahkan sebagai Sales/PIC.`);
+    return flashMessagePath(SALES_PICS_PATH, "notice", "Sales/PIC berhasil dibuat.");
   });
 }
 
-export async function updateSalesPicPositionAction(formData: FormData) {
+export async function importSalesPicsAction(formData: FormData) {
   return runRedirectingAction(SALES_PICS_PATH, async () => {
     const actor = await requireActor(MASTER_DATA_ADMIN_ROLES);
-    const parsed = salesPicPositionSchema.safeParse({
-      userId: formData.get("userId"),
-      position: formData.get("position"),
-    });
-    if (!parsed.success) throw new UserFacingError(firstValidationMessage(parsed.error));
-    const target = await getPrismaClient().$transaction(async (tx) => {
-      const user = await tx.appUser.findUnique({
-        where: { id: parsed.data.userId },
-        select: { id: true, name: true, isSalesPic: true, salesPicPosition: true },
-      });
-      if (!user || !user.isSalesPic) throw new UserFacingError("Sales/PIC tidak ditemukan.");
-      if (user.salesPicPosition !== parsed.data.position) {
-        await tx.appUser.updateMany({
-          where: { id: user.id, isSalesPic: true },
-          data: { salesPicPosition: parsed.data.position },
-        });
-        await tx.auditEvent.create({ data: { actorId: actor.id, entityType: "AppUser", entityId: user.id, action: "SALES_PIC_POSITION_UPDATED", changedFields: ["salesPicPosition"] } });
-      }
-      return user;
-    }, MASTER_DATA_TRANSACTION_OPTIONS);
+    const rows = await parseMasterDataWorkbook(excelFile(formData), 80);
+    await importSalesPicRows(actor.id, rows);
     revalidateSalesPics();
-    return flashMessagePath(SALES_PICS_PATH, "notice", `Urutan Sales/PIC ${target.name} berhasil diperbarui.`);
+    return flashMessagePath(SALES_PICS_PATH, "notice", "Import Sales/PIC berhasil.");
   });
 }
 
-/** Menghapus dari master cukup mematikan flag; penugasan lama pada customer tetap menunjuk user ini dan tetap tampil. */
+export async function bulkUpdateSalesPicsAction(formData: FormData) {
+  return runRedirectingAction(SALES_PICS_PATH, async () => {
+    const actor = await requireActor(MASTER_DATA_ADMIN_ROLES);
+    const rawItems = formData.get("items");
+    if (typeof rawItems !== "string" || rawItems.length > 200_000) {
+      throw new UserFacingError("Data Sales/PIC tidak valid. Muat ulang lalu coba lagi.");
+    }
+
+    let payload: unknown;
+    try {
+      payload = JSON.parse(rawItems);
+    } catch {
+      throw new UserFacingError("Data Sales/PIC tidak valid. Muat ulang lalu coba lagi.");
+    }
+
+    const parsed = bulkUpdateMasterDataSchema.safeParse(payload);
+    if (!parsed.success) throw new UserFacingError(firstValidationMessage(parsed.error));
+
+    const submittedIds = new Set(parsed.data.map((item) => item.id));
+    if (submittedIds.size !== parsed.data.length) {
+      throw new UserFacingError("Daftar Sales/PIC tidak valid. Muat ulang lalu coba lagi.");
+    }
+
+    const normalizedNames = parsed.data.map((item) => item.name.toLocaleLowerCase("id"));
+    if (new Set(normalizedNames).size !== normalizedNames.length) {
+      throw new UserFacingError("Nama Sales/PIC tidak boleh sama.");
+    }
+
+    await getPrismaClient().$transaction(async (tx) => {
+      const currentItems = await tx.salesPic.findMany({
+        select: { id: true, name: true, description: true, position: true, isActive: true },
+      });
+      if (currentItems.length !== parsed.data.length || currentItems.some((item) => !submittedIds.has(item.id))) {
+        throw new UserFacingError("Daftar Sales/PIC sudah berubah. Muat ulang lalu coba lagi.");
+      }
+
+      const currentById = new Map(currentItems.map((item) => [item.id, item]));
+      for (const item of parsed.data) {
+        const current = currentById.get(item.id);
+        if (current && current.name !== item.name) {
+          await tx.salesPic.update({
+            where: { id: item.id },
+            data: { name: `temporary-${randomUUID()}` },
+          });
+        }
+      }
+
+      for (const [position, item] of parsed.data.entries()) {
+        const current = currentById.get(item.id);
+        if (!current) throw new UserFacingError("Sales/PIC tidak ditemukan. Muat ulang lalu coba lagi.");
+
+        const description = item.description ?? null;
+        const changedFields = [
+          current.name !== item.name ? "name" : null,
+          current.description !== description ? "description" : null,
+          current.position !== position ? "position" : null,
+          !current.isActive ? "isActive" : null,
+        ].filter((field): field is string => field !== null);
+
+        if (!changedFields.length) continue;
+
+        await tx.salesPic.update({
+          where: { id: item.id },
+          data: { name: item.name, description, position, isActive: true },
+        });
+        await tx.auditEvent.create({
+          data: {
+            actorId: actor.id,
+            entityType: "SalesPic",
+            entityId: item.id,
+            action: "SALES_PIC_UPDATED",
+            changedFields,
+          },
+        });
+      }
+    }, MASTER_DATA_TRANSACTION_OPTIONS);
+
+    revalidateSalesPics();
+    return flashMessagePath(SALES_PICS_PATH, "notice", "Sales/PIC berhasil diperbarui.");
+  });
+}
+
 export async function deleteSalesPicAction(formData: FormData) {
   return runRedirectingAction(SALES_PICS_PATH, async () => {
     const actor = await requireActor(MASTER_DATA_ADMIN_ROLES);
-    const parsed = salesPicUserSchema.safeParse({ userId: formData.get("userId") });
-    if (!parsed.success) throw new UserFacingError(firstValidationMessage(parsed.error));
-    const target = await getPrismaClient().$transaction(async (tx) => {
-      const user = await tx.appUser.findUnique({
-        where: { id: parsed.data.userId },
-        select: { id: true, name: true, isSalesPic: true },
-      });
-      if (!user || !user.isSalesPic) throw new UserFacingError("Sales/PIC tidak ditemukan.");
-      await tx.appUser.updateMany({
-        where: { id: user.id, isSalesPic: true },
-        data: { isSalesPic: false, salesPicPosition: 0 },
-      });
-      await tx.auditEvent.create({ data: { actorId: actor.id, entityType: "AppUser", entityId: user.id, action: "SALES_PIC_REMOVED", changedFields: ["isSalesPic", "salesPicPosition"] } });
-      return user;
+    const id = formData.get("id");
+    if (typeof id !== "string" || !id) throw new UserFacingError("Sales/PIC tidak ditemukan. Muat ulang halaman.");
+    const current = await getPrismaClient().salesPic.findUnique({ where: { id }, select: { name: true } });
+    if (!current) throw new UserFacingError("Sales/PIC tidak ditemukan atau sudah dihapus.");
+    const used = await countUsed("salesPic", id);
+    if (used > 0) throw new UserFacingError(`Sales/PIC "${current.name}" masih digunakan oleh ${used} data dan tidak bisa dihapus.`);
+    await getPrismaClient().$transaction(async (tx) => {
+      await tx.salesPic.delete({ where: { id } });
+      await tx.auditEvent.create({ data: { actorId: actor.id, entityType: "SalesPic", entityId: id, action: "SALES_PIC_DELETED", changedFields: ["name", "description", "position"] } });
     }, MASTER_DATA_TRANSACTION_OPTIONS);
     revalidateSalesPics();
-    return flashMessagePath(SALES_PICS_PATH, "notice", `${target.name} dihapus dari master Sales/PIC. Penugasan lama tetap tampil.`);
+    return flashMessagePath(SALES_PICS_PATH, "notice", `Sales/PIC "${current.name}" berhasil dihapus.`);
   });
 }
