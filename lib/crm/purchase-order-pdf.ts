@@ -552,21 +552,22 @@ export async function createPurchaseOrderPdf(
     const designNote = item?.designNotes?.trim() || data.designNotes;
     if (variant !== "penjahit") return designNote;
     const sampleSize = item?.sampleSize?.trim() || "";
-    if (!sampleSize) return designNote;
+    // QTY 0 = produk tanpa sample, jadi tidak ada NOTE sampel walau ukuran lama masih terisi.
+    if (!sampleSize || (item?.sampleQty ?? 1) <= 0) return designNote;
     const sampleNote = `SAMPLE SIZE ${sampleSize} JML ${item?.sampleQty ?? 1}`;
     return designNote ? `${sampleNote} | ${designNote}` : sampleNote;
   }
 
-  /** QTY sampel hanya dihitung bila ukuran sampel terisi dan dokumen ini varian penjahit. */
+  /** QTY sampel hanya dihitung bila ukuran sampel terisi, qty > 0, dan dokumen ini varian penjahit. */
   function sampleQtyFor(item: PurchaseOrderPdfItem | undefined) {
-    if (variant !== "penjahit" || !item?.sampleSize?.trim()) return 0;
+    if (variant !== "penjahit" || !item?.sampleSize?.trim() || (item.sampleQty ?? 1) <= 0) return 0;
     return item.sampleQty ?? 1;
   }
 
-  /** Sampel untuk size chart: ukuran + qty + lengan, hanya pada PDF penjahit. */
+  /** Sampel untuk size chart: ukuran + qty + lengan, hanya pada PDF penjahit dengan qty > 0. */
   function sampleFor(item: PurchaseOrderPdfItem | undefined) {
     const size = item?.sampleSize?.trim();
-    if (variant !== "penjahit" || !size) return null;
+    if (variant !== "penjahit" || !size || (item?.sampleQty ?? 1) <= 0) return null;
     return { size, qty: item?.sampleQty ?? 1, sleeve: item?.sampleSleeve ?? null };
   }
 

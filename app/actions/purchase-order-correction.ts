@@ -261,8 +261,10 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
     });
     if (!identity.success) throw new UserFacingError("Purchase order tidak valid.");
 
-    // Form PO mengirim produk per posisi (`item-0-*`, `item-1-*`, ...).
-    const itemCount = formData.getAll("itemKey").length;
+    // Form PO mengirim produk per posisi (`item-0-*`, `item-1-*`, ...) dengan `itemKey`
+    // sebagai identitas item; pencocokan ke DB memakai key, bukan indeks submit.
+    const itemKeys = formData.getAll("itemKey");
+    const itemCount = itemKeys.length;
     const items = Array.from({ length: itemCount }, (_, index) => {
       const prefix = `item-${index}-`;
       const rosterMemberIds = formData.getAll(`${prefix}rosterMemberId`);
@@ -273,6 +275,7 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
         return typeof value === "string" ? value : "";
       };
       return {
+        key: String(itemKeys[index] ?? ""),
         name: text(`${prefix}name`),
         pola: text(`${prefix}pola`),
         material: text(`${prefix}material`),
@@ -330,6 +333,7 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
           orderBy: { position: "asc" },
           select: {
             id: true,
+            position: true,
             name: true,
             pola: true,
             material: true,
@@ -357,6 +361,18 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
     if (parsed.data.items.length !== purchaseOrder.items.length) {
       throw new UserFacingError("Jumlah produk PO tidak boleh berubah selama invoice masih aktif.");
     }
+    // Cocokkan item submit ke item DB berdasarkan identitas (itemKey), bukan posisi submit:
+    // reorder di form hanya mengubah position, isi produk tetap milik produknya.
+    const itemById = new Map(purchaseOrder.items.map((item) => [item.id, item] as const));
+    const matchedItems = parsed.data.items.map((item) => {
+      const current = itemById.get(item.key);
+      if (!current) throw new UserFacingError("Data produk berubah. Muat ulang halaman lalu coba lagi.");
+      return current;
+    });
+    if (new Set(matchedItems.map((item) => item.id)).size !== matchedItems.length) {
+      throw new UserFacingError("Data produk berubah. Muat ulang halaman lalu coba lagi.");
+    }
+    const oldRankById = new Map(purchaseOrder.items.map((item, index) => [item.id, index] as const));
 
     // Desain customer boleh diganti walau invoice aktif: gambar tidak dipakai untuk
     // menghitung qty/harga, jadi versi baru ditambahkan tanpa mengubah nilai invoice.
@@ -401,7 +417,8 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
     addDiff("notes", auditFieldLabel("notes"), purchaseOrder.notes, parsed.data.notes ?? null);
     addDiff("depositRequired", "Perlu deposit", purchaseOrder.depositRequired ? "Ya" : "Tidak", parsed.data.depositRequired ? "Ya" : "Tidak");
 
-    // Roster per produk dicocokkan menurut urutan baris yang ada; ukuran tiap baris tidak diubah.
+    // Roster per produk dicocokkan menurut identitas produk lalu urutan baris yang ada;
+    // ukuran tiap baris tidak diubah. Label diff produk memakai posisi baru hasil submit.
     const rosterByItem = new Map<string, typeof purchaseOrder.rosterEntries>();
     for (const entry of purchaseOrder.rosterEntries) {
       const list = rosterByItem.get(entry.itemId);
@@ -410,8 +427,9 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
     }
     const rosterUpdates: Array<{ id: string; itemName: string; from: { memberId: string; name: string; jabatan: string | null }; memberId: string; name: string; jabatan: string | null }> = [];
     parsed.data.items.forEach((item, position) => {
-      const current = purchaseOrder.items[position];
+      const current = matchedItems[position];
       if (!current) return;
+      addDiff("position", `Urutan ${current.name}`, String((oldRankById.get(current.id) ?? position) + 1), String(position + 1));
       addDiff("productName", `Nama produk ${position + 1}`, current.name, item.name);
       addDiff("pola", `Pola ${current.name}`, current.pola, item.pola);
       addDiff("material", `Bahan ${current.name}`, current.material, item.material);
@@ -478,7 +496,7 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
       }
 
       for (const [position, item] of parsed.data.items.entries()) {
-        const current = purchaseOrder.items[position];
+        const current = matchedItems[position];
         if (!current) continue;
         await tx.purchaseOrderItem.updateMany({
           where: { id: current.id, purchaseOrderId: purchaseOrder.id },
@@ -490,6 +508,21 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
             variationColor: item.variationColor || null,
             designNotes: item.designNotes ?? null,
           },
+        });
+      }
+
+      // Position unik per PO, jadi pertukaran urutan ditulis dua fase: semua digeser
+      // dulu ke offset besar, lalu ditulis posisi akhir 0..n-1 menurut urutan submit.
+      for (const current of matchedItems) {
+        await tx.purchaseOrderItem.updateMany({
+          where: { id: current.id, purchaseOrderId: purchaseOrder.id },
+          data: { position: current.position + 10000 },
+        });
+      }
+      for (const [position, current] of matchedItems.entries()) {
+        await tx.purchaseOrderItem.updateMany({
+          where: { id: current.id, purchaseOrderId: purchaseOrder.id },
+          data: { position },
         });
       }
 

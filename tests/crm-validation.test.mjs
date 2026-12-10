@@ -1801,7 +1801,7 @@ test("PDF PO punya varian customer dan penjahit dengan deadline merah", async ()
   assert.match(pdfSource, /drawModelTable\(rows, noteFor\(data\.items\[0\]\), sampleFor\(data\.items\[0\]\)\)/);
   // TOTAL baris NOTE = order + sampel; total per lengan tetap angka order.
   assert.match(pdfSource, /rows\.reduce\(\(sum, row\) => sum \+ row\.quantity, 0\) \+ sampleQty/);
-  assert.match(pdfSource, /if \(variant !== "penjahit" \|\| !item\?\.sampleSize\?\.trim\(\)\) return 0;/);
+  assert.match(pdfSource, /if \(variant !== "penjahit" \|\| !item\?\.sampleSize\?\.trim\(\) \|\| \(item\.sampleQty \?\? 1\) <= 0\) return 0;/);
   assert.match(pdfSource, /page\.drawText\(String\(quantity \+ sampleQty\),/);
   assert.match(pdfSource, /Baris NOTE menempel langsung di bawah kotak jumlah produk/);
   assert.match(buttonSource, /PDF Customer/);

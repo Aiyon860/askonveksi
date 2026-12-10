@@ -21,24 +21,29 @@ test("sampel per produk tersimpan di DB dengan qty default 1", () => {
   assert.match(migration, /ADD COLUMN IF NOT EXISTS "sampleSize" VARCHAR\(40\)/);
 });
 
-test("section penjahit menyediakan QTY (number, default 1) dan Ukuran sample (text) berisi nilai lama", () => {
+test("section penjahit menyediakan QTY sample (number, 0 = tanpa sample) dan Ukuran sample (text) berisi nilai lama", () => {
   assert.match(dialog, /name={`sampleQty-\$\{item\.id\}`}/);
   assert.match(dialog, /name={`sampleSize-\$\{item\.id\}`}/);
   assert.match(dialog, /type="number"/);
-  // Nilai lama dipakai sebagai default, bukan state kosong saat dialog dibuka.
-  assert.match(dialog, /defaultValue=\{String\(item\.sampleQty \?\? 1\)\}/);
+  // QTY awal diturunkan dari simpanan: produk tanpa sample tersimpan tampil 0, bukan 1.
+  assert.match(dialog, /min=\{0\}/);
+  assert.match(dialog, /value=\{sampleQtyValue\(item\)\}/);
+  assert.match(dialog, /hasStoredSample\(item\) \? item\.sampleQty \?\? 1 : 0/);
   assert.match(dialog, /defaultValue=\{item\.sampleSize \?\? ""\}/);
   assert.match(dialog, /defaultValue=\{item\.deadline \?\? ""\}/);
 });
 
-test("action menyimpan sampel dan menolak qty bukan bulat minimal 1", () => {
+test("action menyimpan sampel opsional: qty 0 mengosongkan, qty > 0 mewajibkan ukuran & lengan", () => {
   assert.match(actions, /formData\.get\(`sampleQty-\$\{item\.id\}`\)/);
   assert.match(actions, /formData\.get\(`sampleSize-\$\{item\.id\}`\)/);
-  assert.match(actions, /qty < 1/);
+  assert.match(actions, /qty < 0/);
+  assert.match(actions, /bilangan bulat minimal 0/);
+  assert.match(actions, /cappedQty === 0/);
+  assert.match(actions, /sampleSizes\.set\(item\.id, null\)/);
   assert.match(actions, /sampleQty: sampleQtys\.get\(item\.id\)!/);
   assert.match(actions, /sampleSize: sampleSizes\.get\(item\.id\) \?\? null/);
-  // Sampel ikut tersalin saat PO direvisi.
-  assert.match(actions, /sampleQty: source\.items\[position\]\?\.sampleQty \?\? 1/);
+  // Sampel ikut tersalin saat PO direvisi per identitas produk (bukan per posisi).
+  assert.match(actions, /sampleQty: sourceById\.get\(item\.key\)\?\.sampleQty \?\? 0/);
   assert.match(actions, /sampleQty: previousItems\[position\]\?\.sampleQty \?\? 1/);
 });
 
@@ -55,22 +60,25 @@ test("NOTE sampel hanya dicetak di PDF penjahit", () => {
   assert.ok(pdf.indexOf('if (variant !== "penjahit") return designNote;') < pdf.indexOf("SAMPLE SIZE ${sampleSize} JML"));
   assert.match(pdf, /const sampleNote = `SAMPLE SIZE \$\{sampleSize\} JML \$\{item\?\.sampleQty \?\? 1\}`/);
   assert.match(pdf, /return designNote \? `\$\{sampleNote\} \| \$\{designNote\}` : sampleNote/);
+  // QTY 0 = tanpa sample: NOTE sampel tidak dicetak walau ukuran lama masih terisi.
+  assert.match(pdf, /if \(!sampleSize \|\| \(item\?\.sampleQty \?\? 1\) <= 0\) return designNote;/);
   // NOTE dipakai dua jalur (size chart & aksesori) lewat helper yang sama.
   assert.match(pdf, /drawModelTable\(rows, noteFor\(item\), sampleFor\(item\)\)/);
   assert.match(pdf, /drawAccessoryTotal\(quantity, `JUMLAH PRODUK/);
 });
 
-test("ukuran sample wajib diisi di dialog dan di action", () => {
-  assert.match(dialog, /htmlFor={`penjahit-sample-size-\$\{item\.id\}`} required/);
+test("ukuran sample hanya wajib bila QTY > 0 di dialog dan di action", () => {
+  assert.doesNotMatch(dialog, /htmlFor={`penjahit-sample-size-\$\{item\.id\}`} required/);
   assert.match(dialog, /name={`sampleSize-\$\{item\.id\}`}/);
   const input = dialog.slice(dialog.indexOf('name={`sampleSize-${item.id}`}'), dialog.indexOf('placeholder="Mis. M"'));
-  assert.match(input, /required/);
+  assert.doesNotMatch(input, /required/);
+  assert.match(input, /disabled=\{!sampleEnabled\(item\)\}/);
   assert.match(actions, /if \(!size\) throw new UserFacingError\(`Ukuran sample \$\{item\.name\} wajib diisi\.`\)/);
 });
 
 test("TOTAL baris NOTE dan total lengan = order + sampel hanya di PDF penjahit", () => {
   assert.match(pdf, /function sampleQtyFor\(item: PurchaseOrderPdfItem \| undefined\)/);
-  assert.match(pdf, /if \(variant !== "penjahit" \|\| !item\?\.sampleSize\?\.trim\(\)\) return 0;/);
+  assert.match(pdf, /if \(variant !== "penjahit" \|\| !item\?\.sampleSize\?\.trim\(\) \|\| \(item\.sampleQty \?\? 1\) <= 0\) return 0;/);
   // Sampel ikut dihitung di tabel: grand total NOTE dan sel/total ukuran sampel memuatnya.
   assert.match(pdf, /const grandTotal = rows\.reduce\(\(sum, row\) => sum \+ row\.quantity, 0\) \+ sampleQty/);
   assert.match(pdf, /function sampleFor\(item: PurchaseOrderPdfItem \| undefined\)/);
@@ -80,7 +88,7 @@ test("TOTAL baris NOTE dan total lengan = order + sampel hanya di PDF penjahit",
   assert.match(pdf, /drawModelTable\(rows, noteFor\(data\.items\[0\]\), sampleFor\(data\.items\[0\]\)\)/);
   assert.match(pdf, /drawAccessoryTotal\(totalQuantity, null, noteFor\(data\.items\[0\]\), sampleQtyFor\(data\.items\[0\]\)\)/);
   // Sampel hanya masuk hitungan penjahit, bukan dokumen customer.
-  assert.match(pdf, /if \(variant !== "penjahit" \|\| !size\) return null;/);
+  assert.match(pdf, /if \(variant !== "penjahit" \|\| !size \|\| \(item\?\.sampleQty \?\? 1\) <= 0\) return null;/);
   // Angka grad total memakai ukuran font minimum yang sama dengan teks lain.
   assert.match(pdf, /widthOfTextAtSize\(String\(grandTotal\), MIN_FONT_SIZE\)/);
   assert.match(pdf, /String\(grandTotal\), \{[^\n]*size: MIN_FONT_SIZE/);
@@ -91,12 +99,13 @@ test("teks NOTE dicetak bold hitam (bukan abu-abu)", () => {
   assert.doesNotMatch(pdf, /noteText, \{[^}]*font: regular, color: rgb\(0\.28, 0\.28, 0\.28\)/);
 });
 
-test("lengan sample wajib dipilih dan menentukan baris tabel ukuran PDF penjahit", () => {
+test("lengan sample wajib dipilih bila QTY > 0 dan menentukan baris tabel ukuran PDF penjahit", () => {
   assert.match(schema, /sampleSleeve\s+SleeveLength\?/);
   assert.match(sleeveMigration, /ADD COLUMN IF NOT EXISTS "sampleSleeve" "SleeveLength"/);
-  // Select wajib tanpa default: opsi kosong yang disabled dan dua pilihan lengan.
+  // Select tanpa required HTML (diaktifkan hanya saat QTY > 0): opsi kosong disabled dan dua pilihan lengan.
   const select = dialog.slice(dialog.indexOf('name={`sampleSleeve-${item.id}`}'), dialog.indexOf("</NativeSelect>"));
-  assert.match(select, /required/);
+  assert.doesNotMatch(select, /required/);
+  assert.match(select, /disabled=\{!sampleEnabled\(item\)\}/);
   assert.match(select, /defaultValue=\{item\.sampleSleeve \?\? ""\}/);
   assert.match(select, /<NativeSelectOption value="" disabled>Pilih lengan<\/NativeSelectOption>/);
   assert.match(select, /<NativeSelectOption value="PENDEK">Pendek<\/NativeSelectOption>/);
@@ -105,7 +114,8 @@ test("lengan sample wajib dipilih dan menentukan baris tabel ukuran PDF penjahit
   assert.match(actions, /Lengan sample \$\{item\.name\} wajib dipilih/);
   assert.match(actions, /sampleSleeve: sampleSleeves\.get\(item\.id\)!/);
   assert.match(actions, /sampleSleeve: previousItems\[position\]\?\.sampleSleeve \?\? null/);
-  assert.match(actions, /sampleSleeve: source\.items\[position\]\?\.sampleSleeve \?\? null/);
+  assert.match(actions, /sampleSleeve: sourceById\.get\(item\.key\)\?\.sampleSleeve \?\? null/);
+  assert.doesNotMatch(actions, /source\.items\[position\]/);
   // Sampel sampai ke PDF dari query sampai props dialog.
   assert.match(data, /sampleSize: true, sampleSleeve: true/);
   assert.match(page, /sampleSleeve: item\.sampleSleeve \?\? null/);

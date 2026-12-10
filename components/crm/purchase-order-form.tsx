@@ -4,7 +4,7 @@
 
 import { Fragment, useActionState, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { FileDown, ImageIcon, Plus, Trash2, XCircle } from "lucide-react";
+import { ArrowDown, ArrowUp, FileDown, ImageIcon, Plus, Trash2, XCircle } from "lucide-react";
 
 import { createPurchaseOrderDraftAction, createPurchaseOrderRevisionAction } from "@/app/actions/crm";
 import { ensureGarmentSizeAction } from "@/app/actions/master-data";
@@ -221,6 +221,9 @@ export function PurchaseOrderForm({
         const customSize = item.customSize ?? savedPoCustomSize(sizeOptions, item.matrix);
         return {
           ...item,
+          // Kategori produk pertama yang belum punya kategori sendiri mengikuti header PO,
+          // agar select kategori per produk (semua posisi) terisi sejak awal.
+          productCategoryId: item.productCategoryId || (index === 0 ? values.productCategoryId ?? "" : ""),
           // PO lama: bahan & warna masih tersimpan di header. Pindahkan ke produk pertama
           // supaya form lama tetap terisi (produk lain boleh diberi isi sendiri).
           material: item.material || (index === 0 ? values.material ?? "" : ""),
@@ -394,12 +397,42 @@ export function PurchaseOrderForm({
       }
       // Produk 1 selalu ikut kategori PO; produk baru langsung terisi kategori PO.
       next.productCategoryId = productCategoryId;
-      return [...current, next];
+      // Materialisasikan kategori produk pertama ke item-nya sendiri agar select
+      // kategori per produk tampil terisi dan kategori ikut pindah saat reorder.
+      const withFirstCategory = current.map((item, index) =>
+        index === 0 && !item.productCategoryId ? { ...item, productCategoryId } : item,
+      );
+      return [...withFirstCategory, next];
     });
   }
 
   function removeItem(key: string) {
     setItems((current) => (current.length > 1 ? current.filter((item) => item.key !== key) : current));
+  }
+
+  /** Pindahkan satu produk ke posisi lain; seluruh isi produk (ukuran, roster, desain) ikut pindah. */
+  function moveItem(key: string, toIndex: number) {
+    const fromIndex = items.findIndex((item) => item.key === key);
+    if (fromIndex < 0) return;
+    const targetIndex = Math.min(Math.max(toIndex, 0), items.length - 1);
+    if (targetIndex === fromIndex) return;
+    // Snapshot submisi gagal dipetakan berdasarkan nama field per posisi (`item-0-*`, dst),
+    // jadi snapshot lama tidak boleh diterapkan ulang setelah urutan berubah.
+    failedSubmissionRef.current = null;
+    const newFirst = targetIndex === 0 ? items[fromIndex] : items[0];
+    setProductCategoryId(newFirst.productCategoryId || productCategoryId);
+    setItems((current) => {
+      const from = current.findIndex((item) => item.key === key);
+      if (from < 0) return current;
+      // Kategori produk pertama yang belum termaterialisasi mengikuti header saat ini.
+      const materialized = current.map((item, index) =>
+        index === 0 && !item.productCategoryId && productCategoryId ? { ...item, productCategoryId } : item,
+      );
+      const [moved] = materialized.splice(from, 1);
+      if (!moved) return current;
+      materialized.splice(targetIndex, 0, moved);
+      return materialized;
+    });
   }
 
   /**
@@ -580,6 +613,10 @@ export function PurchaseOrderForm({
 
   function handleCategoryChange(nextId: string) {
     setProductCategoryId(nextId);
+    // Header PO adalah kategori produk pertama; samakan dengan item posisi pertama.
+    setItems((current) =>
+      current.map((item, index) => (index === 0 && item.productCategoryId !== nextId ? { ...item, productCategoryId: nextId } : item)),
+    );
   }
 
   useEffect(() => {
@@ -727,6 +764,47 @@ export function PurchaseOrderForm({
             <FieldSet className="rounded-xl border-2 border-primary/25 bg-primary/[0.04] p-4">
               <FieldLegend className="rounded-full bg-primary px-4 py-1 font-semibold text-primary-foreground">{items.length > 1 ? `Produk ${index + 1}${item.name ? ` — ${item.name}` : ""}` : "Produk"}</FieldLegend>
               <input type="hidden" name="itemKey" value={item.key} />
+              {items.length > 1 ? (
+                <div className="mb-4 flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-medium text-muted-foreground">Urutan produk</span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    className="h-10 w-10"
+                    onClick={() => moveItem(item.key, index - 1)}
+                    disabled={index === 0 || undefined}
+                    aria-label={`Pindahkan ${item.name.trim() || `produk ${index + 1}`} ke atas`}
+                    title="Pindah ke atas"
+                  >
+                    <ArrowUp aria-hidden="true" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    className="h-10 w-10"
+                    onClick={() => moveItem(item.key, index + 1)}
+                    disabled={index === items.length - 1 || undefined}
+                    aria-label={`Pindahkan ${item.name.trim() || `produk ${index + 1}`} ke bawah`}
+                    title="Pindah ke bawah"
+                  >
+                    <ArrowDown aria-hidden="true" />
+                  </Button>
+                  <NativeSelect
+                    className="w-36"
+                    value={String(index + 1)}
+                    onChange={(event) => moveItem(item.key, Number(event.currentTarget.value) - 1)}
+                    aria-label={`Posisi ${item.name.trim() || `produk ${index + 1}`}`}
+                  >
+                    {items.map((_item, optionIndex) => (
+                      <NativeSelectOption key={optionIndex} value={String(optionIndex + 1)}>
+                        Posisi {optionIndex + 1}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                </div>
+              ) : null}
               <div className="grid gap-4 sm:grid-cols-2">
                 {/* Revisi: isian global "Nama Produk" dihapus — nama + pola kini sebaris per produk. */}
                 <Field><FieldLabel htmlFor={`${prefix}name-${fieldKey}`} required>Nama produk</FieldLabel><Input id={`${prefix}name-${fieldKey}`} name={`${prefix}name`} required minLength={2} maxLength={120} value={item.name} onChange={(event) => updateItem(item.key, { name: event.target.value })} placeholder="Contoh: Jersey home" /></Field>
@@ -759,10 +837,22 @@ export function PurchaseOrderForm({
                     aria-label={`Warna variasi produk ${index + 1}`}
                   />
                 </Field>
-                {hasCategoryOptions && items.length > 1 && index > 0 ? (
+                {hasCategoryOptions && items.length > 1 ? (
                   <Field>
                     <FieldLabel htmlFor={`${prefix}category-${fieldKey}`} required>Kategori Produk {index + 1}</FieldLabel>
-                    <NativeSelect id={`${prefix}category-${fieldKey}`} name={`${prefix}productCategoryId`} required disabled={lockInvoiceQuantities || undefined} value={item.productCategoryId} onChange={(event) => updateItem(item.key, { productCategoryId: event.target.value })} className="w-full">
+                    <NativeSelect
+                      id={`${prefix}category-${fieldKey}`}
+                      name={`${prefix}productCategoryId`}
+                      required
+                      disabled={lockInvoiceQuantities || undefined}
+                      value={item.productCategoryId}
+                      onChange={(event) => {
+                        updateItem(item.key, { productCategoryId: event.currentTarget.value });
+                        // Header PO mengikuti kategori produk di posisi pertama.
+                        if (index === 0) setProductCategoryId(event.currentTarget.value);
+                      }}
+                      className="w-full"
+                    >
                       <NativeSelectOption value="" disabled>Pilih kategori produk</NativeSelectOption>
                       {categoryOptions?.map((category) => (
                         <NativeSelectOption key={category.id} value={category.id}>{category.name}</NativeSelectOption>
