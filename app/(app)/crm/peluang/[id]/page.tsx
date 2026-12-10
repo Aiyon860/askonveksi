@@ -24,7 +24,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { CRM_OPERATOR_ROLES, GARMENT_SIZE_ROLES, OWNER_ACTION_ROLES, hasRole } from "@/lib/auth/permissions";
 import { getCurrentActor } from "@/lib/auth/session";
 import { getOpportunityDetail, getOpportunityDocumentHistory, getPurchaseOrderNoPreview } from "@/lib/crm/data";
-import { decorationMethodsLabel, GARMENT_TYPE_LABEL, INVOICE_STATUS_LABEL, parseOpportunityDetailTab, PAYMENT_KIND_LABEL, PURCHASE_ORDER_STATUS_LABEL, type OpportunityDetailTab } from "@/lib/crm/constants";
+import { decorationMethodsLabel, effectiveRosterExtraLabel, GARMENT_TYPE_LABEL, INVOICE_STATUS_LABEL, parseOpportunityDetailTab, PAYMENT_KIND_LABEL, PURCHASE_ORDER_STATUS_LABEL, type OpportunityDetailTab } from "@/lib/crm/constants";
 import { formatPurchaseOrderRevisionNo } from "@/lib/crm/document-numbers";
 import { formatCurrency, formatDate } from "@/lib/crm/format";
 import { findGarmentSizeByName } from "@/lib/crm/size-aliases";
@@ -275,6 +275,7 @@ async function OpportunityContent({ id, initialTab, historyPage, documentId }: {
                         productCategoryId: purchaseOrder.productCategoryId,
                         decorationMethods: purchaseOrder.decorationMethods.length ? purchaseOrder.decorationMethods : (purchaseOrder.decorationMethod ? [purchaseOrder.decorationMethod] : []),
                         designNotes: purchaseOrder.designNotes ?? "",
+                        rosterExtraLabel: null,
                         designs: [],
                       }];
                       return {
@@ -323,6 +324,7 @@ async function OpportunityContent({ id, initialTab, historyPage, documentId }: {
                             designs: (latestDesign?.attachments ?? []).map((attachment) => ({ id: attachment.id, name: attachment.originalName })),
                             matrix,
                             rosterMode: (itemRoster.length ? "manual" : "none") as "none" | "manual" | "excel",
+                            rosterExtraLabel: poItem.rosterExtraLabel ?? "",
                             roster: itemRoster.map((entry, entryIndex) => ({
                               key: `saved-${entryIndex}-${entry.memberId}`,
                               memberId: entry.memberId,
@@ -569,6 +571,10 @@ function PurchaseOrderSnapshot({ purchaseOrder }: { purchaseOrder: OpportunityDe
   const isAccessory = purchaseOrder.garmentType === "AKSESORI";
   const sizeNames = [...new Set(purchaseOrder.sizes.map((item) => item.size))];
   const hasRosterJabatan = purchaseOrder.rosterEntries.some((entry) => entry.jabatan?.trim());
+  // Tabel snapshot menggabungkan semua produk: satu label dipakai bila semua produk
+  // berlabel sama, selain itu label generik (PDF per produk tetap memakai label masing-masing).
+  const rosterExtraLabels = [...new Set(purchaseOrder.items.filter((item) => purchaseOrder.rosterEntries.some((entry) => entry.itemId === item.id)).map((item) => effectiveRosterExtraLabel(item.rosterExtraLabel)))];
+  const rosterExtraLabel = rosterExtraLabels.length === 1 ? rosterExtraLabels[0] : effectiveRosterExtraLabel(null);
   return (
     <div className="flex flex-col gap-4">
       <dl className="grid gap-3 text-sm sm:grid-cols-2">
@@ -622,7 +628,7 @@ function PurchaseOrderSnapshot({ purchaseOrder }: { purchaseOrder: OpportunityDe
         <TableBody>{(["PENDEK", "PANJANG"] as const).map((sleeve) => { const rows = purchaseOrder.sizes.filter((item) => item.sleeveLength === sleeve); return <TableRow key={sleeve}><TableCell>{sleeve === "PENDEK" ? "Pendek" : "Panjang"}</TableCell>{sizeNames.map((size) => <TableCell key={size} className="text-center font-mono">{rows.find((item) => item.size === size)?.quantity ?? 0}</TableCell>)}<TableCell className={numericCellClass(rows.reduce((sum, item) => sum + item.quantity, 0), "text-right font-mono")}>{rows.reduce((sum, item) => sum + item.quantity, 0)}</TableCell></TableRow>; })}</TableBody>
       </Table>
       )}
-      {purchaseOrder.rosterEntries.length ? <div><p className="mb-2 text-sm font-medium">Roster pemakai ({purchaseOrder.rosterEntries.length})</p><Table containerClassName="max-h-96 rounded-lg border"><TableHeader><TableRow><TableHead>ID</TableHead><TableHead>Nama</TableHead>{hasRosterJabatan ? <TableHead className="text-center">Jabatan</TableHead> : null}{purchaseOrder.items.length > 1 ? <TableHead>Produk</TableHead> : null}<TableHead>Ukuran</TableHead><TableHead>Lengan</TableHead></TableRow></TableHeader><TableBody>{purchaseOrder.rosterEntries.slice(0, 50).map((entry) => <TableRow key={entry.id}><TableCell className="font-mono">{entry.memberId}</TableCell><TableCell>{entry.name}</TableCell>{hasRosterJabatan ? <TableCell className="text-center">{entry.jabatan?.trim() || "-"}</TableCell> : null}{purchaseOrder.items.length > 1 ? <TableCell>{purchaseOrder.items.find((poItem) => poItem.id === entry.itemId)?.name ?? "-"}</TableCell> : null}<TableCell>{entry.size}</TableCell><TableCell>{entry.sleeveLength === "PENDEK" ? "Pendek" : "Panjang"}</TableCell></TableRow>)}</TableBody></Table>{purchaseOrder.rosterEntries.length > 50 ? <p className="mt-2 text-xs text-muted-foreground">Menampilkan 50 baris pertama. Seluruh roster tersedia di PDF PO.</p> : null}</div> : null}
+      {purchaseOrder.rosterEntries.length ? <div><p className="mb-2 text-sm font-medium">Roster pemakai ({purchaseOrder.rosterEntries.length})</p><Table containerClassName="max-h-96 rounded-lg border"><TableHeader><TableRow><TableHead>ID</TableHead><TableHead>Nama</TableHead>{hasRosterJabatan ? <TableHead className="text-center">{rosterExtraLabel}</TableHead> : null}{purchaseOrder.items.length > 1 ? <TableHead>Produk</TableHead> : null}<TableHead>Ukuran</TableHead><TableHead>Lengan</TableHead></TableRow></TableHeader><TableBody>{purchaseOrder.rosterEntries.slice(0, 50).map((entry) => <TableRow key={entry.id}><TableCell className="font-mono">{entry.memberId}</TableCell><TableCell>{entry.name}</TableCell>{hasRosterJabatan ? <TableCell className="text-center">{entry.jabatan?.trim() || "-"}</TableCell> : null}{purchaseOrder.items.length > 1 ? <TableCell>{purchaseOrder.items.find((poItem) => poItem.id === entry.itemId)?.name ?? "-"}</TableCell> : null}<TableCell>{entry.size}</TableCell><TableCell>{entry.sleeveLength === "PENDEK" ? "Pendek" : "Panjang"}</TableCell></TableRow>)}</TableBody></Table>{purchaseOrder.rosterEntries.length > 50 ? <p className="mt-2 text-xs text-muted-foreground">Menampilkan 50 baris pertama. Seluruh roster tersedia di PDF PO.</p> : null}</div> : null}
       {purchaseOrder.attachments.length ? (
         <div className="grid gap-2 sm:grid-cols-2">
           {purchaseOrder.attachments.map((attachment) => (

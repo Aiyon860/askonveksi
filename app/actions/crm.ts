@@ -9,7 +9,7 @@ import { flashKindForError, flashMessagePath, messageForError, UserFacingError, 
 import { auditFieldLabel, type AuditDiffEntry } from "@/lib/audit/labels";
 import { ARCHIVE_ROLES, CRM_OPERATOR_ROLES, CUSTOMER_REMINDER_SETTING_ROLES, DEAL_ROLES, GATE_OVERRIDE_ROLES, OWNER_ACTION_ROLES, REVERSE_DEAL_ROLES, hasRole } from "@/lib/auth/permissions";
 import { requireActor, requireDeveloperActor, type Actor } from "@/lib/auth/session";
-import { canPinOpportunity, DECORATION_METHOD_LABEL, GARMENT_TYPE_LABEL, INVOICE_STATUS_LABEL, OPEN_STAGES, PAYMENT_KIND_LABEL, PURCHASE_ORDER_STATUS_LABEL, STAGE_LABEL, type OpportunityDetailTab } from "@/lib/crm/constants";
+import { canPinOpportunity, DECORATION_METHOD_LABEL, GARMENT_TYPE_LABEL, INVOICE_STATUS_LABEL, OPEN_STAGES, PAYMENT_KIND_LABEL, PURCHASE_ORDER_STATUS_LABEL, rosterExtraLabelOrNull, STAGE_LABEL, type OpportunityDetailTab } from "@/lib/crm/constants";
 import { formatCurrency, formatDate } from "@/lib/crm/format";
 import { findImportCustomer, importCustomerLookupKeys, indexCustomers, normalizeImportText, upsertImportCustomerIndex } from "@/lib/crm/customer-import";
 import { mergeCustomerAcrossBrands } from "@/lib/crm/customer-scope";
@@ -553,6 +553,7 @@ function purchaseOrderInput(formData: FormData) {
       productCategoryId: formValue(formData, `${prefix}productCategoryId`) || undefined,
       decorationMethods: formData.getAll(`${prefix}decorationMethod`).map((value) => String(value)),
       designNotes: formValue(formData, `${prefix}designNotes`),
+      rosterExtraLabel: formValue(formData, `${prefix}rosterExtraLabel`),
       rosterMode: formValue(formData, `${prefix}rosterMode`),
       sizes: Array.from({ length: Math.max(sizeIds.length, quantities.length) }, (_, index) => ({
         sizeId: sizeIds[index],
@@ -631,6 +632,7 @@ type ParsedPoItem = {
   productCategoryId?: string;
   decorationMethods: string[];
   designNotes?: string | null;
+  rosterExtraLabel?: string | null;
   sizes: Array<{ sizeId: string; sleeveLength: "PENDEK" | "PANJANG"; quantity: number }>;
   rosterMode: "none" | "manual" | "excel";
   roster: Array<{ memberId: string; name: string; jabatan?: string | null; sizeId: string; sleeveLength: "PENDEK" | "PANJANG" }>;
@@ -2111,6 +2113,7 @@ export async function createPurchaseOrderDraftAction(_prevState: FormActionState
                 garmentType: itemCategories[position]?.garmentType ?? category.garmentType,
                 decorationMethods: [...new Set(item.decorationMethods)],
                 designNotes: item.designNotes,
+                rosterExtraLabel: rosterExtraLabelOrNull(item.rosterExtraLabel),
               })),
             },
             sizes: { create: rows.sizes },
@@ -2216,6 +2219,7 @@ export async function updatePurchaseOrderDraftAction(_prevState: FormActionState
             garmentType: itemCategories[position]?.garmentType ?? category.garmentType,
             decorationMethods: [...new Set(item.decorationMethods)],
             designNotes: item.designNotes ?? null,
+            rosterExtraLabel: rosterExtraLabelOrNull(item.rosterExtraLabel),
           })),
         });
         const carriedDesigns = preparedItems.flatMap((item, position) =>
@@ -2894,6 +2898,7 @@ export async function createPurchaseOrderRevisionAction(_prevState: FormActionSt
                 garmentType: itemCategories[position]?.garmentType ?? category.garmentType,
                 decorationMethods: [...new Set(item.decorationMethods)],
                 designNotes: item.designNotes,
+                rosterExtraLabel: rosterExtraLabelOrNull(item.rosterExtraLabel),
                 // Gambar penjahit disalin per identitas produk (path sama, item baru).
                 designs: {
                   create: (sourceById.get(item.key)?.designs ?? []).map((design) => ({

@@ -383,6 +383,8 @@ const purchaseOrderItemSchema = z.object({
   productCategoryId: optionalEntityId,
   decorationMethods: z.array(z.enum(DECORATION_METHODS)).min(1, "Pilih minimal satu metode dekorasi.").max(7),
   designNotes: optionalText(4000),
+  // Label kolom tambahan roster produk ini; kosong = label generik.
+  rosterExtraLabel: optionalText(24),
   sizes: z.array(purchaseOrderSizeSchema).max(400),
   rosterMode: z.enum(["none", "manual", "excel"], { message: "Pilih cara mengisi roster." }),
   roster: z.array(purchaseOrderRosterSchema).max(5_000),
@@ -528,6 +530,8 @@ const purchaseOrderInPlaceItemSchema = z.object({
   baseColor: z.string().trim().min(1, "Warna dasar wajib diisi.").max(120),
   variationColor: optionalText(240),
   designNotes: optionalText(4000),
+  // Label kolom tambahan roster produk ini; kosong = label generik.
+  rosterExtraLabel: optionalText(24),
   roster: z.array(purchaseOrderInPlaceRosterSchema).max(PURCHASE_ORDER_ROSTER_MAX_ROWS),
 });
 
