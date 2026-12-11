@@ -26,7 +26,7 @@ import { numericCellClass } from "@/lib/table-alignment";
 import { Textarea } from "@/components/ui/textarea";
 import { DECORATION_METHOD_LABEL, DECORATION_METHODS, DEFAULT_ROSTER_EXTRA_LABEL, effectiveRosterExtraLabel, GARMENT_TYPE_LABEL } from "@/lib/crm/constants";
 import { CUSTOM_PRODUCTION_DEADLINE_VALUE, isProductionDeadlinePreset, productionDeadlineOptions } from "@/lib/crm/production-deadline";
-import { buildPurchaseOrderName } from "@/lib/crm/purchase-order-name";
+import { buildPurchaseOrderName, buildPurchaseOrderPenjahitName } from "@/lib/crm/purchase-order-name";
 import { findGarmentSizeByName, normalizeGarmentSizeName } from "@/lib/crm/size-aliases";
 import { defaultPoCustomSize, poSizeColumns, remapPoSizeColumn, savedPoCustomSize } from "@/lib/crm/po-size-columns";
 import { cn } from "@/lib/utils";
@@ -67,6 +67,7 @@ type PurchaseOrderFormValues = {
   garmentType: "JERSEY" | "NON_JERSEY" | "AKSESORI" | null;
   productCategoryId: string | null;
   namaPO?: string;
+  namaPOPenjahit?: string;
   instansi: string;
   material: string;
   baseColor: string;
@@ -159,7 +160,7 @@ function reconcileRoster(prev: RosterRow[], desired: Array<{ sizeId: string; sle
   });
 }
 
-const AUTOSAVE_VERSION = 8;
+const AUTOSAVE_VERSION = 9;
 
 export function PurchaseOrderForm({
   opportunityId,
@@ -240,14 +241,20 @@ export function PurchaseOrderForm({
     }
     return [newItem(`item-${Date.now()}`, sizeOptions)];
   });
-  // Nama PO mengikuti customer + daftar item sampai admin mengetik sendiri.
+  // Nama PO mengikuti customer + daftar item sampai admin mengetik sendiri; tiap sisi berdiri sendiri.
+  const initialItemNames = (values?.items ?? []).map((item) => item.name);
   const [namaPO, setNamaPO] = useState(() => values?.namaPO?.trim()
-    || buildPurchaseOrderName({ customerName: defaultCustomerName ?? "", itemNames: (values?.items ?? []).map((item) => item.name) }));
+    || buildPurchaseOrderName({ customerName: defaultCustomerName ?? "", itemNames: initialItemNames }));
   const [namaPOTouched, setNamaPOTouched] = useState(() => Boolean(values?.namaPO?.trim()));
+  const [namaPOPenjahit, setNamaPOPenjahit] = useState(() => values?.namaPOPenjahit?.trim()
+    || buildPurchaseOrderPenjahitName({ customerName: defaultCustomerName ?? "", itemNames: initialItemNames }));
+  const [namaPOPenjahitTouched, setNamaPOPenjahitTouched] = useState(() => Boolean(values?.namaPOPenjahit?.trim()));
   useEffect(() => {
-    if (!isNewForm || namaPOTouched) return;
-    setNamaPO(buildPurchaseOrderName({ customerName: defaultCustomerName ?? "", itemNames: items.map((item) => item.name) }));
-  }, [items, defaultCustomerName, namaPOTouched, isNewForm]);
+    if (!isNewForm) return;
+    const itemNames = items.map((item) => item.name);
+    if (!namaPOTouched) setNamaPO(buildPurchaseOrderName({ customerName: defaultCustomerName ?? "", itemNames: itemNames }));
+    if (!namaPOPenjahitTouched) setNamaPOPenjahit(buildPurchaseOrderPenjahitName({ customerName: defaultCustomerName ?? "", itemNames: itemNames }));
+  }, [items, defaultCustomerName, namaPOTouched, namaPOPenjahitTouched, isNewForm]);
   const [restoredDraft, setRestoredDraft] = useState(false);
   const [header, setHeader] = useState(() => ({
     instansi: values?.instansi ?? defaultInstansi ?? "",
@@ -334,12 +341,16 @@ export function PurchaseOrderForm({
     try {
       const raw = localStorage.getItem(autosaveKey);
       if (!raw) return;
-      const saved = JSON.parse(raw) as { v: number; header: typeof header; items: PurchaseOrderItemValues[]; depositRequired?: boolean; namaPO?: string; namaPOTouched?: boolean };
+      const saved = JSON.parse(raw) as { v: number; header: typeof header; items: PurchaseOrderItemValues[]; depositRequired?: boolean; namaPO?: string; namaPOTouched?: boolean; namaPOPenjahit?: string; namaPOPenjahitTouched?: boolean };
       if (saved?.v !== AUTOSAVE_VERSION || !Array.isArray(saved.items) || !saved.items.length) return;
       setHeader((prev) => ({ ...prev, ...saved.header }));
       if (typeof saved.namaPO === "string") {
         setNamaPO(saved.namaPO);
         setNamaPOTouched(Boolean(saved.namaPOTouched));
+      }
+      if (typeof saved.namaPOPenjahit === "string") {
+        setNamaPOPenjahit(saved.namaPOPenjahit);
+        setNamaPOPenjahitTouched(Boolean(saved.namaPOPenjahitTouched));
       }
       setItems(saved.items.map((item, index) => {
         const restored = newItem(item.key || `item-${Date.now()}-${index}`, sizeOptions);
@@ -373,6 +384,8 @@ export function PurchaseOrderForm({
           header,
           namaPO,
           namaPOTouched,
+          namaPOPenjahit,
+          namaPOPenjahitTouched,
           depositRequired,
           items: items.map(({ key, name, pola, baseColor, variationColor, productCategoryId, decorationMethods, designNotes, matrix, customSize, rosterMode, roster, rosterExtraLabel, accessoryQuantity }) => ({
             key, name, pola, baseColor, variationColor, productCategoryId, decorationMethods, designNotes, matrix, customSize, rosterMode, rosterExtraLabel,
@@ -383,7 +396,7 @@ export function PurchaseOrderForm({
       } catch { /* Penyimpanan penuh, abaikan. */ }
     }, 800);
     return () => clearTimeout(timer);
-  }, [header, items, namaPO, namaPOTouched, depositRequired, formState.ok, autosaveKey]);
+  }, [header, items, namaPO, namaPOTouched, namaPOPenjahit, namaPOPenjahitTouched, depositRequired, formState.ok, autosaveKey]);
 
   function updateItem(key: string, patch: Partial<PurchaseOrderItemValues>) {
     setItems((current) => current.map((item) => (item.key === key ? { ...item, ...patch } : item)));
@@ -447,6 +460,7 @@ export function PurchaseOrderForm({
   function clearForm() {
     setHeader({ instansi: "", sampleSize: "", notes: "" });
     setNamaPOTouched(false);
+    setNamaPOPenjahitTouched(false);
     setGarmentType("");
     setProductCategoryId("");
     setSelectedOrderDate(jakartaToday());
@@ -659,16 +673,26 @@ export function PurchaseOrderForm({
           <div className="grid gap-4 sm:grid-cols-2">
             <Field><FieldLabel htmlFor={`po-reference-${fieldKey}`}>Nomor PO</FieldLabel><Input id={`po-reference-${fieldKey}`} value={purchaseOrderNoPreview ?? "Akan dibuat saat disimpan"} readOnly /></Field>
             <Field>
-              <FieldLabel htmlFor={`po-nama-${fieldKey}`}>Nama PO</FieldLabel>
+              <FieldLabel htmlFor={`po-nama-${fieldKey}`}>Nama PO Customer</FieldLabel>
               <Input
                 id={`po-nama-${fieldKey}`}
                 name="namaPO"
-                maxLength={120}
                 value={namaPO}
                 onChange={(event) => { setNamaPOTouched(true); setNamaPO(event.target.value); }}
                 placeholder="PO CUST NamaCustomer/NamaItem"
               />
-              <FieldDescription>Otomatis mengikuti customer dan produk; bisa diubah. Dipakai di kop dan nama file PDF.</FieldDescription>
+              <FieldDescription>Bebas diubah. Menjadi kop dan nama file PDF customer apa adanya.</FieldDescription>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`po-nama-penjahit-${fieldKey}`}>Nama PO Penjahit</FieldLabel>
+              <Input
+                id={`po-nama-penjahit-${fieldKey}`}
+                name="namaPOPenjahit"
+                value={namaPOPenjahit}
+                onChange={(event) => { setNamaPOPenjahitTouched(true); setNamaPOPenjahit(event.target.value); }}
+                placeholder="PO PENJAHIT NamaCustomer/NamaItem"
+              />
+              <FieldDescription>Bebas diubah. Menjadi kop dan nama file PDF penjahit apa adanya.</FieldDescription>
             </Field>
             {hasCategoryOptions ? (
               <Field>

@@ -13,7 +13,6 @@ export type PurchaseOrderPdfVariant = "customer" | "penjahit";
 
 type PurchaseOrderPdfData = {
   purchaseOrderNo: string;
-  namaPO: string;
   customerReference: string | null;
   revision: number;
   status: string;
@@ -115,12 +114,6 @@ export async function createPurchaseOrderPdf(
   variant: PurchaseOrderPdfVariant = "customer",
   brand: Brand = DEFAULT_BRAND,
 ) {
-  /**
-   * Nomor PO yang dicetak: tanpa akhiran revisi (`-R2`, `-R3`, ...). Revisi tetap
-   * tercatat di sistem (riwayat dokumen, audit, judul UI) tetapi tidak dicetak
-   * pada dokumen customer maupun penjahit.
-   */
-  const documentNo = data.purchaseOrderNo.replace(/-R\d+$/i, "");
   const BAR_BG = BRAND_BAR_BG[brand];
   const poDecoration = data.decorationMethods.length
     ? data.decorationMethods
@@ -142,7 +135,7 @@ export async function createPurchaseOrderPdf(
   }
 
   function decorate(page: PDFPage, pageNumber: number) {
-    const footer = `${safe(documentNo)} | Halaman ${pageNumber}`;
+    const footer = `Halaman ${pageNumber}`;
     page.drawText(safe(data.snapshotBusinessName ?? "AS Konveksi"), { x: margin, y: 22, size: MIN_FONT_SIZE, font: regular, color: rgb(0.42, 0.42, 0.42) });
     page.drawText(footer, { x: A4.width - margin - regular.widthOfTextAtSize(footer, MIN_FONT_SIZE), y: 22, size: MIN_FONT_SIZE, font: regular, color: rgb(0.42, 0.42, 0.42) });
   }
@@ -224,17 +217,7 @@ export async function createPurchaseOrderPdf(
     markUsed();
     const title = variant === "penjahit" ? "PURCHASE ORDER — PENJAHIT" : "PURCHASE ORDER";
     page.drawText(title, { x: margin, y: y - 12, size: 14, font: bold, color: rgb(0.12, 0.12, 0.12) });
-    // Nomor PO sistem tetap di kanan (tanpa "Revisi"); nama PO ramah customer jadi baris kop.
-    const meta = safe(documentNo);
-    page.drawText(meta, { x: A4.width - margin - regular.widthOfTextAtSize(meta, MIN_FONT_SIZE), y: y - 12, size: MIN_FONT_SIZE, font: regular, color: rgb(0.3, 0.3, 0.3) });
     y -= 26;
-    const namaPoText = clipPdfText(safe(data.namaPO || documentNo).toLocaleUpperCase("id-ID"), bold, MIN_FONT_SIZE, CONTENT_WIDTH);
-    page.drawText(namaPoText, { x: margin, y, size: MIN_FONT_SIZE, font: bold, color: rgb(0.12, 0.12, 0.12) });
-    y -= 8;
-    if (item) {
-      page.drawText(clipPdfText(`Produk: ${safe(item.name)}`, regular, MIN_FONT_SIZE, CONTENT_WIDTH), { x: margin, y, size: MIN_FONT_SIZE, font: regular, color: rgb(0.3, 0.3, 0.3) });
-      y -= 18;
-    }
 
     const decoration = item?.decorationMethods.length ? item.decorationMethods : poDecoration;
     // Warna mengikuti produk: satu PO boleh memuat beberapa warna berbeda.
@@ -378,7 +361,7 @@ export async function createPurchaseOrderPdf(
         page.drawText(asset.contentType === "application/pdf" ? "Lampiran PDF" : "Pratinjau tidak tersedia", { x: margin + 8, y: boxY + 44, size: MIN_FONT_SIZE, font: regular, color: rgb(0.42, 0.42, 0.42) });
         page.drawText(clipPdfText(safe(asset.originalName), regular, MIN_FONT_SIZE, boxWidth - 16), { x: margin + 8, y: boxY + 24, size: MIN_FONT_SIZE, font: regular, color: rgb(0.42, 0.42, 0.42) });
       }
-      page.drawText(clipPdfText(safe(asset.label), bold, MIN_FONT_SIZE, boxWidth - 16), { x: margin + 8, y: boxY + boxHeight - 20, size: MIN_FONT_SIZE, font: bold });
+      if (asset.label) page.drawText(clipPdfText(safe(asset.label), bold, MIN_FONT_SIZE, boxWidth - 16), { x: margin + 8, y: boxY + boxHeight - 20, size: MIN_FONT_SIZE, font: bold });
       y -= boxHeight + 6;
       if (pinToBottom) {
         y = tableTop;
@@ -676,7 +659,6 @@ export async function createPurchaseOrderPdf(
           { key: "sleeve", header: "Lengan", x: 442, width: 81 },
         ];
     const title = productName ? `ROSTER PEMAKAI — ${safe(productName.toUpperCase())}` : "ROSTER PEMAKAI";
-    const poNo = safe(documentNo);
     for (let offset = 0; offset < entries.length; offset += ROSTER_ROWS_PER_PAGE) {
       addPage();
       markUsed();
@@ -684,10 +666,9 @@ export async function createPurchaseOrderPdf(
         offset === 0 ? `${title} (${entries.length})` : `${title} (lanjutan)`,
         bold,
         15,
-        CONTENT_WIDTH - regular.widthOfTextAtSize(poNo, MIN_FONT_SIZE) - 12,
+        CONTENT_WIDTH,
       );
       page.drawText(heading, { x: margin, y, size: 15, font: bold });
-      page.drawText(poNo, { x: A4.width - margin - regular.widthOfTextAtSize(poNo, MIN_FONT_SIZE), y, size: MIN_FONT_SIZE, font: regular });
       y -= 30;
       page.drawRectangle({ x: margin, y: y - TABLE_ROW_HEIGHT, width: CONTENT_WIDTH, height: TABLE_ROW_HEIGHT, color: BAR_BG });
       columns.forEach((column) => {

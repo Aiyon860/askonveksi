@@ -6,7 +6,6 @@ import { createPurchaseOrderPdf } from "@/lib/crm/purchase-order-pdf";
 import { purchaseOrderFilenameSubject, purchaseOrderNameForVariant } from "@/lib/crm/purchase-order-name";
 import { normalizePdfImage } from "@/lib/crm/pdf-image";
 import { entityIdSchema } from "@/lib/crm/validation";
-import { downloadFilename } from "@/lib/download-filename";
 import { getPrismaClient } from "@/lib/prisma";
 import { BUSINESS_ASSETS_BUCKET, erpStorage, PO_DESIGNS_BUCKET } from "@/lib/storage/erp-storage";
 
@@ -64,14 +63,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     }
   }
   const designRevisions = purchaseOrder.designTask?.revisions ?? [];
-  const itemNames = new Map(purchaseOrder.items.map((item) => [item.id, item.name]));
   const latestDesignByItem = new Map<string, (typeof designRevisions)[number]>();
   for (const revision of designRevisions) if (!latestDesignByItem.has(revision.itemId)) latestDesignByItem.set(revision.itemId, revision);
   // `itemId` dipakai PDF: gambar desain menempel di lembar produknya masing-masing (H3).
+  // Tanpa caption: label "Desain produksi" tidak lagi dicetak di kotak gambar.
   const designAttachments = [...latestDesignByItem].flatMap(([itemId, revision]) => revision.attachments.map((attachment) => ({
     ...attachment,
     itemId,
-    caption: itemNames.get(itemId) ? `Desain produksi ${itemNames.get(itemId)}` : "Desain produksi",
+    caption: null,
   })));
   // Sprint 11 R3: varian penjahit menampilkan Desain Penjahit tiap produk di atas
   // gambar desain produksi; varian customer tidak menyertakannya (PDF customer tak berubah).
@@ -102,10 +101,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         )).flat().filter((asset): asset is NonNullable<typeof asset> => asset !== null)
       : [];
   const assets = [...penjahitAssets, ...(await Promise.all([...purchaseOrder.attachments, ...designAttachments].map(async (item) => {
-    const label = item.caption || ATTACHMENT_LABEL[item.kind] || item.originalName;
     // `itemId` wajib diteruskan agar gambar desain menempel di lembar produknya,
-    // bukan jatuh ke lembar penutup di akhir dokumen.
+    // bukan jatuh ke lembar penutup di akhir dokumen. Adanya `itemId` juga
+    // menandai gambar desain produksi: labelnya sengaja dikosongkan.
     const itemId = ("itemId" in item && typeof item.itemId === "string" ? item.itemId : null) || null;
+    const label = itemId ? "" : (item.caption || ATTACHMENT_LABEL[item.kind] || item.originalName);
     if (item.contentType === "application/pdf") return { kind: item.kind, label, originalName: item.originalName, contentType: item.contentType, bytes: new Uint8Array(), itemId };
     const { data } = await erpStorage(PO_DESIGNS_BUCKET).download(item.path);
     if (!data) return null;
@@ -117,7 +117,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   }))).filter((item): item is NonNullable<typeof item> => item !== null)];
   const pdf = await createPurchaseOrderPdf({
     ...purchaseOrder,
-    namaPO: purchaseOrder.namaPO?.trim() ? purchaseOrderNameForVariant(purchaseOrder.namaPO.trim(), variant) : "",
     productCategory: purchaseOrder.productCategory?.name ?? null,
     snapshotBusinessName: businessName,
     snapshotBusinessPhone: businessPhone ?? null,
@@ -128,11 +127,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   // melihat penanda revisi; revisi tetap tercatat di sistem.
   const documentNo = purchaseOrder.purchaseOrderNo.replace(/-R\d+$/i, "");
   const legacyFilename = `purchase-order-${documentNo}${variant === "penjahit" ? "-penjahit" : ""}`;
-  const filenameSubject = purchaseOrderFilenameSubject(purchaseOrder.namaPO ?? "", legacyFilename, variant);
+  const filenameSubject = purchaseOrderFilenameSubject(
+    purchaseOrderNameForVariant({ namaPO: purchaseOrder.namaPO ?? "", namaPOPenjahit: purchaseOrder.namaPOPenjahit ?? "" }, variant),
+    legacyFilename,
+  );
   return new Response(Buffer.from(pdf), {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `${new URL(request.url).searchParams.has("preview") ? "inline" : "attachment"}; filename="${downloadFilename(filenameSubject, "pdf", new Date(), true)}"`,
+      "Content-Disposition": `${new URL(request.url).searchParams.has("preview") ? "inline" : "attachment"}; filename="${filenameSubject}.pdf"`,
       "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
     },

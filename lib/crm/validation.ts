@@ -10,6 +10,12 @@ const optionalText = (max: number) =>
     z.string().trim().max(max).optional(),
   );
 
+/** Nama PO bebas: panjang ditentukan user, batas hanya pengaman input. */
+const optionalFreeText = z.preprocess(
+  (value) => (value === null || (typeof value === "string" && value.trim() === "") ? undefined : value),
+  z.string().trim().max(2000).optional(),
+);
+
 const requiredVersion = z.preprocess(
   (value) => Number(value),
   z.number().int().positive(),
@@ -394,7 +400,8 @@ export const purchaseOrderDraftSchema = z.object({
   opportunityId: entityIdSchema,
   purchaseOrderId: entityIdSchema.optional(),
   version: requiredVersion.optional(),
-  namaPO: optionalText(120),
+  namaPO: optionalFreeText,
+  namaPOPenjahit: optionalFreeText,
   garmentType: z.enum(["JERSEY", "NON_JERSEY", "AKSESORI"], { message: "Jenis pakaian wajib dipilih." }),
   productCategoryId: entityIdSchema.optional(),
   instansi: z.string().trim().min(2, "Instansi wajib diisi.").max(160),
@@ -538,7 +545,8 @@ const purchaseOrderInPlaceItemSchema = z.object({
 export const purchaseOrderInPlaceEditSchema = z.object({
   purchaseOrderId: entityIdSchema,
   version: requiredVersion,
-  namaPO: optionalText(120),
+  namaPO: optionalFreeText,
+  namaPOPenjahit: optionalFreeText,
   instansi: z.string().trim().min(2, "Instansi minimal 2 karakter.").max(160),
   orderDate: optionalText(10),
   deadline: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Deadline produksi wajib dipilih."),

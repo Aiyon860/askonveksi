@@ -80,7 +80,8 @@ test("Detail Desain dan PDF memakai gambar desain yang disetujui", () => {
   assert.ok(pdf.indexOf("drawSheetHeader(item, sheetIndex > 0)") < pdf.indexOf("drawProductSheet(item);"));
   assert.ok(pdf.indexOf("drawAssets(embeddedAssets.filter((asset) => asset.itemId === item.id && asset.kind !== \"PENJAHIT_DESIGN\"), item.name, measureModelTable(rows))") < pdf.indexOf("drawModelTable(rows, noteFor(item), sampleFor(item))"));
   // Gambar desain terikat ke produknya lewat itemId sehingga jatuh di lembar produk yang tepat.
-  assert.match(pdfRoute, /itemId,\s*caption: itemNames\.get\(itemId\)/);
+  assert.match(pdfRoute, /itemId,\s*caption: null,/);
+  assert.doesNotMatch(pdfRoute, /caption: itemNames\.get\(itemId\)/);
   assert.match(pdf, /itemId\?: string \| null/);
 });
 
