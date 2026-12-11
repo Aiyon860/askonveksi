@@ -281,6 +281,7 @@ async function OpportunityContent({ id, initialTab, historyPage, documentId }: {
                       return {
                         purchaseOrderNo: purchaseOrder.purchaseOrderNo,
                         namaPO: purchaseOrder.namaPO,
+                        namaPOPenjahit: purchaseOrder.namaPOPenjahit,
                         garmentType: purchaseOrder.garmentType,
                         productCategoryId: purchaseOrder.productCategoryId,
                         instansi: purchaseOrder.instansi ?? "",

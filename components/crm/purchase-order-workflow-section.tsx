@@ -35,6 +35,7 @@ export type PurchaseOrderItemDraftValues = {
 type PurchaseOrderDraftValues = {
   purchaseOrderNo: string;
   namaPO?: string;
+  namaPOPenjahit?: string;
   garmentType: "JERSEY" | "NON_JERSEY" | "AKSESORI" | null;
   productCategoryId: string | null;
   instansi: string;

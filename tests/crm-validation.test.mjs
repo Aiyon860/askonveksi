@@ -1922,10 +1922,12 @@ test("Revisi PO: warna per produk, kategori Lainnya, multi desain penjahit, PDF 
   assert.match(pdfRouteSource, /const designs = item\.designs\.length/);
   assert.match(pdfSource, /asset\.kind !== "PENJAHIT_DESIGN" \|\| asset\.itemId !== item\.id/);
 
-  // 4) PDF customer & penjahit tidak mencetak "Revisi" dan tanpa akhiran -R.
-  assert.match(pdfSource, /const documentNo = data\.purchaseOrderNo\.replace\(\/-R\\d\+\$\/i, ""\)/);
-  assert.match(pdfSource, /const meta = safe\(documentNo\);/);
-  assert.match(pdfSource, /const footer = `\$\{safe\(documentNo\)\} \| Halaman \$\{pageNumber\}`/);
+  // 4) PDF customer & penjahit tidak mencetak nama PO, baris Produk, nomor PO, label desain produksi, atau "Revisi".
+  assert.doesNotMatch(pdfSource, /data\.namaPO/);
+  assert.doesNotMatch(pdfSource, /documentNo/);
+  assert.doesNotMatch(pdfSource, /`Produk: /);
+  assert.match(pdfSource, /const footer = `Halaman \$\{pageNumber\}`;/);
+  assert.doesNotMatch(pdfRouteSource, /Desain produksi \$\{/);
   assert.doesNotMatch(pdfSource, /· Revisi \$\{/);
   assert.doesNotMatch(pdfSource, /data\.revision/);
   // Nama file unduhan juga memakai nomor PO dasar (tanpa -R2/-R3).
@@ -1937,7 +1939,7 @@ test("Revisi PO: warna per produk, kategori Lainnya, multi desain penjahit, PDF 
   assert.match(formSource, /name=\{`\$\{prefix\}variationColor`\}/);
   assert.doesNotMatch(formSource, /name="baseColor"/);
   assert.doesNotMatch(formSource, /name="variationColor"/);
-  assert.match(formSource, /const AUTOSAVE_VERSION = 8;/);
+  assert.match(formSource, /const AUTOSAVE_VERSION = 9;/);
   assert.match(formSource, /Tambah produk\s*</);
   assert.doesNotMatch(formSource, /Tambah produk \(warna sama\)/);
   assert.match(formSource, /Setiap produk punya warna sendiri/);

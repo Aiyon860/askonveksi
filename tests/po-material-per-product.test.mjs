@@ -28,7 +28,7 @@ test("bahan wajib di schema item, bukan lagi input header", () => {
   // Header tetap mengirim bahan produk pertama untuk konsumsi data lama.
   assert.match(form, /<input type="hidden" name="material" value=\{items\[0\]\?\.material \?\? ""\} \/>/);
   // Draft lama yang belum punya bahan per produk dibuang.
-  assert.match(form, /const AUTOSAVE_VERSION = 8;/);
+  assert.match(form, /const AUTOSAVE_VERSION = 9;/);
 });
 
 test("aksi menyimpan bahan tiap produk", () => {

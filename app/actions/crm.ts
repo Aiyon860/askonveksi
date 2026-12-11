@@ -18,7 +18,7 @@ import { designImageContentType, designImageExtensionFor, designImageRejection, 
 import { calculateInvoiceLines, roundInvoiceTotal, type InvoiceAddonInput, type InvoiceDiscountType, type InvoiceOrderDiscountInput, type InvoicePricingInput } from "@/lib/crm/invoice-calculation";
 import { groupPurchaseOrderInvoiceItems, resolveInvoiceProductRows } from "@/lib/crm/invoice-grouping";
 import { formatPurchaseOrderRevisionNo, nextCustomerNo, nextOpportunityNo, nextInvoiceNo, nextPurchaseOrderNo, nextSalesOrderNo } from "@/lib/crm/numbers";
-import { buildPurchaseOrderName } from "@/lib/crm/purchase-order-name";
+import { buildPurchaseOrderName, buildPurchaseOrderPenjahitName, penjahitNameFromCustomer } from "@/lib/crm/purchase-order-name";
 import { productCostSeeds } from "@/lib/finance/project-products";
 import { parseRosterFile, type ImportedRosterRow } from "@/lib/crm/roster-import";
 import { findGarmentSizeByName, normalizeGarmentSizeName } from "@/lib/crm/size-aliases";
@@ -2073,6 +2073,9 @@ export async function createPurchaseOrderDraftAction(_prevState: FormActionState
             id: purchaseOrderId,
             purchaseOrderNo: await nextPurchaseOrderNo(tx, opportunity.customer),
             namaPO: parsed.data.namaPO?.trim() || buildPurchaseOrderName({ customerName: opportunity.customer.name, itemNames: parsed.data.items.map((item) => item.name) }),
+            namaPOPenjahit: parsed.data.namaPOPenjahit?.trim()
+              || penjahitNameFromCustomer(parsed.data.namaPO?.trim() || buildPurchaseOrderName({ customerName: opportunity.customer.name, itemNames: parsed.data.items.map((item) => item.name) }))
+              || buildPurchaseOrderPenjahitName({ customerName: opportunity.customer.name, itemNames: parsed.data.items.map((item) => item.name) }),
             opportunityId: parsed.data.opportunityId,
             revision: 1,
             garmentType: category.garmentType,
@@ -2855,6 +2858,9 @@ export async function createPurchaseOrderRevisionAction(_prevState: FormActionSt
             id: purchaseOrderId,
             purchaseOrderNo: formatPurchaseOrderRevisionNo(source.purchaseOrderNo, source.revision + 1),
             namaPO: parsed.data.namaPO?.trim() || buildPurchaseOrderName({ customerName: source.opportunity.customer.name, itemNames: parsed.data.items.map((item) => item.name) }),
+            namaPOPenjahit: parsed.data.namaPOPenjahit?.trim()
+              || penjahitNameFromCustomer(parsed.data.namaPO?.trim() || buildPurchaseOrderName({ customerName: source.opportunity.customer.name, itemNames: parsed.data.items.map((item) => item.name) }))
+              || buildPurchaseOrderPenjahitName({ customerName: source.opportunity.customer.name, itemNames: parsed.data.items.map((item) => item.name) }),
             opportunityId: source.opportunityId,
             revision: source.revision + 1,
             garmentType: category.garmentType,

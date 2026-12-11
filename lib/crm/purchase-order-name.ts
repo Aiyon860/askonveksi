@@ -1,34 +1,53 @@
 /**
- * Nama PO yang ramah dibaca customer/penjahit. Ini label dokumen, bukan pengganti
- * nomor PO sistem (`purchaseOrderNo`) yang tetap dipakai sebagai identitas unik.
+ * Nama PO ramah customer/penjahit. Ini label dokumen, bukan pengganti nomor PO
+ * sistem (`purchaseOrderNo`) yang tetap dipakai sebagai identitas unik.
+ * Nilai yang sudah disimpan dipakai apa adanya — tidak digenerate ulang atau
+ * dipotong; hanya slug untuk nama file yang dibatasi batas aman filesystem.
  */
-export const PURCHASE_ORDER_NAME_MAX_LENGTH = 120;
-export const PURCHASE_ORDER_FILENAME_MAX_LENGTH = 70;
+export const PURCHASE_ORDER_FILENAME_MAX_LENGTH = 180;
 
 export type PurchaseOrderNameVariant = "customer" | "penjahit";
 
-function truncate(value: string, max: number) {
-  return value.length <= max ? value : `${value.slice(0, max - 3).trimEnd()}...`;
-}
+export type PurchaseOrderNames = {
+  namaPO: string;
+  namaPOPenjahit: string;
+};
 
 export function buildPurchaseOrderName({ customerName, itemNames }: { customerName: string; itemNames: string[] }) {
   const customer = customerName.trim().replace(/\s+/g, " ") || "CUSTOMER";
   const items = itemNames.map((name) => name.trim()).filter(Boolean);
-  return truncate(`PO CUST ${customer}${items.length ? `/${items.join(", ")}` : ""}`, PURCHASE_ORDER_NAME_MAX_LENGTH).toLocaleUpperCase("id-ID");
+  return `PO CUST ${customer}${items.length ? `/${items.join(", ")}` : ""}`;
 }
 
-/** Varian penjahit memakai pola yang sama; hanya awalan PO CUST yang diganti. */
-export function penjahitPurchaseOrderName(namaPO: string) {
-  const rest = namaPO.trim().replace(/^PO\s+CUST\s*/i, "");
-  return truncate(`PO PENJAHIT${rest ? ` ${rest}` : ""}`, PURCHASE_ORDER_NAME_MAX_LENGTH).toLocaleUpperCase("id-ID");
+/** Default untuk sisi penjahit; isian user tetap menang begitu ia mengetik. */
+export function buildPurchaseOrderPenjahitName({ customerName, itemNames }: { customerName: string; itemNames: string[] }) {
+  const customer = customerName.trim().replace(/\s+/g, " ") || "CUSTOMER";
+  const items = itemNames.map((name) => name.trim()).filter(Boolean);
+  return `PO PENJAHIT ${customer}${items.length ? `/${items.join(", ")}` : ""}`;
 }
 
-export function purchaseOrderNameForVariant(namaPO: string, variant: PurchaseOrderNameVariant) {
-  return variant === "penjahit" ? penjahitPurchaseOrderName(namaPO) : namaPO;
+/** Turunkan nama penjahit dari nama customer yang sudah diketik user. */
+export function penjahitNameFromCustomer(namaPO: string) {
+  const value = namaPO.trim();
+  if (!value) return "";
+  return value.replace(/^PO\s+CUST\s+/i, "PO PENJAHIT ");
 }
 
-/** Subject nama file: dipotong sebelum `downloadFilename` menambah tanggal dan ekstensi. */
-export function purchaseOrderFilenameSubject(namaPO: string, fallback: string, variant: PurchaseOrderNameVariant) {
-  const resolved = namaPO.trim() ? purchaseOrderNameForVariant(namaPO.trim(), variant) : fallback;
-  return resolved.slice(0, PURCHASE_ORDER_FILENAME_MAX_LENGTH);
+/** Nama tersimpan per varian; fallback penjahit diambil dari nama customer. */
+export function purchaseOrderNameForVariant(names: PurchaseOrderNames, variant: PurchaseOrderNameVariant) {
+  if (variant === "customer") return names.namaPO.trim();
+  return names.namaPOPenjahit.trim() || penjahitNameFromCustomer(names.namaPO);
+}
+
+/** Subject nama file: slug persis ketikan, tanpa tanggal; fallback hanya saat kosong/illegal. */
+export function purchaseOrderFilenameSubject(namaPO: string, fallback: string) {
+  const value = namaPO.trim();
+  if (!value) return fallback;
+  const slug = value
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/gi, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, PURCHASE_ORDER_FILENAME_MAX_LENGTH);
+  return slug || fallback;
 }

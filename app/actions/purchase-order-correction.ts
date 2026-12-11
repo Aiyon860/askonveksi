@@ -296,6 +296,7 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
       purchaseOrderId: identity.data.purchaseOrderId,
       version: identity.data.version,
       namaPO: formData.get("namaPO"),
+      namaPOPenjahit: formData.get("namaPOPenjahit"),
       instansi: formData.get("instansi"),
       orderDate: formData.get("orderDate"),
       deadline: formData.get("deadline"),
@@ -314,6 +315,7 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
         id: true,
         purchaseOrderNo: true,
         namaPO: true,
+        namaPOPenjahit: true,
         status: true,
         version: true,
         opportunityId: true,
@@ -412,6 +414,7 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
     };
 
     addDiff("namaPO", auditFieldLabel("namaPO"), purchaseOrder.namaPO, parsed.data.namaPO ?? null);
+    addDiff("namaPOPenjahit", auditFieldLabel("namaPOPenjahit"), purchaseOrder.namaPOPenjahit, parsed.data.namaPOPenjahit ?? null);
     addDiff("instansi", auditFieldLabel("instansi"), purchaseOrder.instansi, parsed.data.instansi);
     addDiff("orderDate", auditFieldLabel("orderDate"), dateText(purchaseOrder.orderDate), parsed.data.orderDate ?? null);
     addDiff("deadline", auditFieldLabel("deadline"), dateText(purchaseOrder.deadline), parsed.data.deadline);
@@ -478,6 +481,7 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
           version: { increment: 1 },
           productName: firstItem.name,
           namaPO: parsed.data.namaPO ?? "",
+          namaPOPenjahit: parsed.data.namaPOPenjahit ?? "",
           instansi: parsed.data.instansi,
           material: firstItem.material,
           // Kolom header = warna produk pertama (legacy); warna asli per item.
