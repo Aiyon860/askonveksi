@@ -29,15 +29,18 @@ test("section penjahit menyediakan QTY sample (number, 0 = tanpa sample) dan Uku
   assert.match(dialog, /min=\{0\}/);
   assert.match(dialog, /value=\{sampleQtyValue\(item\)\}/);
   assert.match(dialog, /hasStoredSample\(item\) \? item\.sampleQty \?\? 1 : 0/);
-  assert.match(dialog, /defaultValue=\{item\.sampleSize \?\? ""\}/);
+  assert.match(dialog, /defaultValue=\{storedSample\(item\)\.size\}/);
   assert.match(dialog, /defaultValue=\{item\.deadline \?\? ""\}/);
 });
 
-test("action menyimpan sampel opsional: qty 0 mengosongkan, qty > 0 mewajibkan ukuran & lengan", () => {
+test("action menyimpan sampel: tidak berubah dipertahankan, yang diubah harus lengkap", () => {
   assert.match(actions, /formData\.get\(`sampleQty-\$\{item\.id\}`\)/);
   assert.match(actions, /formData\.get\(`sampleSize-\$\{item\.id\}`\)/);
   assert.match(actions, /qty < 0/);
   assert.match(actions, /bilangan bulat minimal 0/);
+  // Sampel yang sama dengan simpanan (termasuk data lama tanpa lengan) dilewati validasinya.
+  assert.match(actions, /const hasStoredSample = Boolean\(item\.sampleSize\?\.trim\(\)\)/);
+  assert.match(actions, /cappedQty === storedQty && size === storedSize && sleeve === storedSleeve/);
   assert.match(actions, /cappedQty === 0/);
   assert.match(actions, /sampleSizes\.set\(item\.id, null\)/);
   assert.match(actions, /sampleQty: sampleQtys\.get\(item\.id\)!/);
@@ -67,13 +70,19 @@ test("NOTE sampel hanya dicetak di PDF penjahit", () => {
   assert.match(pdf, /drawAccessoryTotal\(quantity, `JUMLAH PRODUK/);
 });
 
-test("ukuran sample hanya wajib bila QTY > 0 di dialog dan di action", () => {
+test("isian sampel bebas urutan: ukuran & lengan selalu aktif, kelengkapan divalidasi saat submit", () => {
   assert.doesNotMatch(dialog, /htmlFor={`penjahit-sample-size-\$\{item\.id\}`} required/);
   assert.match(dialog, /name={`sampleSize-\$\{item\.id\}`}/);
   const input = dialog.slice(dialog.indexOf('name={`sampleSize-${item.id}`}'), dialog.indexOf('placeholder="Mis. M"'));
   assert.doesNotMatch(input, /required/);
-  assert.match(input, /disabled=\{!sampleEnabled\(item\)\}/);
-  assert.match(actions, /if \(!size\) throw new UserFacingError\(`Ukuran sample \$\{item\.name\} wajib diisi\.`\)/);
+  // Tidak ada gating disabled berdasarkan QTY — urutan pengisian tidak lagi menentukan field yang bisa diisi.
+  assert.doesNotMatch(dialog, /disabled=\{!sampleEnabled\(item\)\}/);
+  assert.match(dialog, /function sampleValidationError\(/);
+  assert.match(dialog, /qty === stored\.qty && size === stored\.size && sleeve === stored\.sleeve/);
+  // Kegagalan simpan tidak lagi dilempar ke error boundary halaman.
+  assert.doesNotMatch(dialog, /throw error;/);
+  assert.match(actions, /if \(!size\) throw new UserFacingError\(`Ukuran sample \$\{item\.name\} wajib diisi bila QTY lebih dari 0\.`\)/);
+  assert.match(actions, /QTY sample \$\{item\.name\} harus lebih dari 0 bila ukuran atau lengan diisi/);
 });
 
 test("TOTAL baris NOTE dan total lengan = order + sampel hanya di PDF penjahit", () => {
@@ -102,12 +111,12 @@ test("teks NOTE dicetak bold hitam (bukan abu-abu)", () => {
 test("lengan sample wajib dipilih bila QTY > 0 dan menentukan baris tabel ukuran PDF penjahit", () => {
   assert.match(schema, /sampleSleeve\s+SleeveLength\?/);
   assert.match(sleeveMigration, /ADD COLUMN IF NOT EXISTS "sampleSleeve" "SleeveLength"/);
-  // Select tanpa required HTML (diaktifkan hanya saat QTY > 0): opsi kosong disabled dan dua pilihan lengan.
+  // Select tanpa required HTML dan selalu aktif: opsi kosong bisa dipilih lagi untuk produk tanpa sampel.
   const select = dialog.slice(dialog.indexOf('name={`sampleSleeve-${item.id}`}'), dialog.indexOf("</NativeSelect>"));
   assert.doesNotMatch(select, /required/);
-  assert.match(select, /disabled=\{!sampleEnabled\(item\)\}/);
-  assert.match(select, /defaultValue=\{item\.sampleSleeve \?\? ""\}/);
-  assert.match(select, /<NativeSelectOption value="" disabled>Pilih lengan<\/NativeSelectOption>/);
+  assert.doesNotMatch(select, /disabled/);
+  assert.match(select, /defaultValue=\{storedSample\(item\)\.sleeve\}/);
+  assert.match(select, /<NativeSelectOption value="">Pilih lengan<\/NativeSelectOption>/);
   assert.match(select, /<NativeSelectOption value="PENDEK">Pendek<\/NativeSelectOption>/);
   assert.match(select, /<NativeSelectOption value="PANJANG">Panjang<\/NativeSelectOption>/);
   // Action menolak nilai selain dua pilihan dan ikut tersalin saat revisi.

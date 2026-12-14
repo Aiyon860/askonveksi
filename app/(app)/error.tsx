@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle } from "lucide-react";
 
@@ -28,6 +28,9 @@ export default function AppError({
   retry: () => void;
 }) {
   const router = useRouter();
+  // Waktu kejadian & digest dicetak di halaman agar laporan pengguna bisa dicocokkan
+  // langsung dengan log server, bukan sekadar "barusan terjadi".
+  const [occurredAt] = useState(() => new Date().toLocaleString("id-ID"));
 
   useEffect(() => {
     console.error(error);
@@ -40,7 +43,11 @@ export default function AppError({
         <EmptyHeader>
           <EmptyMedia variant="icon"><AlertCircle aria-hidden="true" /></EmptyMedia>
           <EmptyTitle>Terjadi kendala saat memuat data</EmptyTitle>
-          <EmptyDescription>Coba lagi. Bila masalah berulang, sampaikan waktu kejadiannya ke Developer.</EmptyDescription>
+          <EmptyDescription>Coba lagi. Bila masalah berulang, sampaikan waktu &amp; kode di bawah ini ke Developer.</EmptyDescription>
+          <p className="text-xs text-muted-foreground">
+            {occurredAt}
+            {error.digest ? ` · Kode ${error.digest}` : ""}
+          </p>
         </EmptyHeader>
         <EmptyContent className="flex-row justify-center">
           <Button type="button" variant="outline" onClick={retry} className="h-11 sm:h-9">Coba lagi</Button>

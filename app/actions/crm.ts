@@ -2418,9 +2418,12 @@ export async function recordPurchaseOrderDepositAction(_prevState: CrmActionStat
  * Aksi terpisah dari form PO supaya data customer tidak ikut tersentuh dan alur
  * revisi PO tidak terpicu.
  * Kunci form per item: `deadline-<itemId>` ("" = kosong), `designs-<itemId>` (0..n file),
- * `sampleQty-<itemId>` (0 = tanpa sample, ukuran & lengan ikut dikosongkan; > 0 mewajibkan
- * `sampleSize-<itemId>`, maks 40 karakter, dan `sampleSleeve-<itemId>`: PENDEK|PANJANG,
- * menentukan baris tabel ukuran PDF penjahit). Tanpa kunci QTY, ketiga field sample tidak diubah.
+ * `sampleQty-<itemId>`, `sampleSize-<itemId>` (maks 40 karakter), `sampleSleeve-<itemId>`
+ * (PENDEK|PANJANG, menentukan baris tabel ukuran PDF penjahit). Ketiganya selalu terkirim:
+ * nilai yang sama dengan simpanan dipertahankan apa adanya (termasuk data lama tanpa lengan,
+ * agar ubah tanggal/gambar saja tidak gagal di bagian sampel); nilai yang diubah harus lengkap
+ * — QTY > 0 mewajibkan ukuran & lengan, QTY 0 hanya sah dengan ukuran & lengan kosong (tanpa
+ * sampel). Tanpa kunci QTY, ketiga field sample tidak diubah.
  * Hapus per gambar: `removeDesign-<designId>` = "1".
  */
 const PENJAHIT_DESIGN_MAX_PER_ITEM = 10;
@@ -2463,6 +2466,9 @@ export async function savePenjahitPlanAction(_prevState: CrmActionState, formDat
             id: true,
             name: true,
             penjahitDesignPath: true,
+            sampleQty: true,
+            sampleSize: true,
+            sampleSleeve: true,
             designs: { orderBy: { position: "asc" }, select: { id: true, position: true, path: true } },
           },
         },
@@ -2489,25 +2495,39 @@ export async function savePenjahitPlanAction(_prevState: CrmActionState, formDat
       if (typeof rawDeadline === "string") deadlines.set(item.id, optionalDate(rawDeadline.trim() || undefined));
 
       const rawSampleQty = formData.get(`sampleQty-${item.id}`);
-      // Kunci QTY selalu ada di dialog dan menjadi penentu sample: 0 = tanpa sample
-      // (ukuran & lengan dikosongkan, kunci boleh absen karena field-nya disabled),
-      // > 0 mewajibkan ukuran dan lengan. Tanpa kunci QTY, sample tidak diubah.
+      // Kunci QTY selalu ada di dialog. Sampel yang dikirim sama persis dengan simpanan
+      // (termasuk data lama tanpa lengan) dipertahankan tanpa validasi kelengkapan, supaya
+      // mengubah deadline/gambar saja tidak gagal di bagian sampel. Sampel yang diubah harus
+      // lengkap: QTY > 0 mewajibkan ukuran & lengan; QTY 0 hanya sah dengan keduanya kosong.
+      // Tanpa kunci QTY, sample tidak diubah.
       if (typeof rawSampleQty === "string") {
         const qty = Number(rawSampleQty);
         if (!Number.isInteger(qty) || qty < 0) throw new UserFacingError(`QTY sample ${item.name} harus berupa bilangan bulat minimal 0.`);
         const cappedQty = Math.min(qty, 9999);
-        sampleQtys.set(item.id, cappedQty);
-        if (cappedQty === 0) {
+        const rawSampleSize = formData.get(`sampleSize-${item.id}`);
+        const size = typeof rawSampleSize === "string" ? rawSampleSize.trim().slice(0, 40) : "";
+        const rawSampleSleeve = formData.get(`sampleSleeve-${item.id}`);
+        const sleeve = rawSampleSleeve === "PENDEK" || rawSampleSleeve === "PANJANG" ? rawSampleSleeve : null;
+        // Sampel tersimpan yang tampil di dialog: hanya bila ukuran terisi & QTY > 0 (cermin UI).
+        const hasStoredSample = Boolean(item.sampleSize?.trim()) && (item.sampleQty ?? 1) > 0;
+        const storedQty = hasStoredSample ? item.sampleQty ?? 1 : 0;
+        const storedSize = hasStoredSample ? (item.sampleSize ?? "").trim().slice(0, 40) : "";
+        const storedSleeve = hasStoredSample ? item.sampleSleeve ?? null : null;
+        if (cappedQty === storedQty && size === storedSize && sleeve === storedSleeve) {
+          sampleQtys.set(item.id, cappedQty);
+          sampleSizes.set(item.id, size || null);
+          sampleSleeves.set(item.id, sleeve);
+        } else if (cappedQty === 0) {
+          if (size || sleeve) throw new UserFacingError(`QTY sample ${item.name} harus lebih dari 0 bila ukuran atau lengan diisi. Kosongkan ukuran & lengan untuk produk tanpa sampel.`);
+          sampleQtys.set(item.id, 0);
           sampleSizes.set(item.id, null);
           sampleSleeves.set(item.id, null);
         } else {
-          const rawSampleSize = formData.get(`sampleSize-${item.id}`);
-          const size = typeof rawSampleSize === "string" ? rawSampleSize.trim().slice(0, 40) : "";
-          if (!size) throw new UserFacingError(`Ukuran sample ${item.name} wajib diisi.`);
+          if (!size) throw new UserFacingError(`Ukuran sample ${item.name} wajib diisi bila QTY lebih dari 0.`);
+          if (!sleeve) throw new UserFacingError(`Lengan sample ${item.name} wajib dipilih bila QTY lebih dari 0.`);
+          sampleQtys.set(item.id, cappedQty);
           sampleSizes.set(item.id, size);
-          const rawSampleSleeve = formData.get(`sampleSleeve-${item.id}`);
-          if (rawSampleSleeve === "PENDEK" || rawSampleSleeve === "PANJANG") sampleSleeves.set(item.id, rawSampleSleeve);
-          else throw new UserFacingError(`Lengan sample ${item.name} wajib dipilih.`);
+          sampleSleeves.set(item.id, sleeve);
         }
       }
 
