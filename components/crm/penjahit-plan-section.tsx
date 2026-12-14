@@ -38,15 +38,44 @@ function hasStoredSample(item: PenjahitPlanItem) {
   return Boolean(item.sampleSize?.trim()) && (item.sampleQty ?? 1) > 0;
 }
 
+/** Sampel tersimpan yang benar-benar tampil di form; data lama tanpa lengan tetap dianggap tersimpan apa adanya. */
+function storedSample(item: PenjahitPlanItem) {
+  return hasStoredSample(item)
+    ? { qty: item.sampleQty ?? 1, size: (item.sampleSize ?? "").trim(), sleeve: item.sampleSleeve ?? "" }
+    : { qty: 0, size: "", sleeve: "" };
+}
+
+/**
+ * Validasi sampel sebelum unggahan apa pun dikirim. Nilai yang sama persis dengan simpanan
+ * dilewatkan — termasuk data lama tanpa lengan — supaya mengubah tanggal/gambar saja tidak
+ * gagal hanya karena bagian sampel lama belum lengkap. Nilai yang diubah harus lengkap:
+ * QTY > 0 mewajibkan ukuran & lengan, QTY 0 hanya sah bila ukuran & lengan kosong.
+ */
+function sampleValidationError(item: PenjahitPlanItem, qtyRaw: string, sizeRaw: string, sleeveRaw: string) {
+  const qty = Number(qtyRaw);
+  if (!Number.isInteger(qty) || qty < 0) return `QTY sample ${item.name} harus berupa bilangan bulat minimal 0.`;
+  const size = sizeRaw.trim();
+  const sleeve = sleeveRaw === "PENDEK" || sleeveRaw === "PANJANG" ? sleeveRaw : "";
+  const stored = storedSample(item);
+  if (qty === stored.qty && size === stored.size && sleeve === stored.sleeve) return null;
+  if (qty > 0) {
+    if (!size) return `Ukuran sample ${item.name} wajib diisi bila QTY lebih dari 0.`;
+    if (!sleeve) return `Lengan sample ${item.name} wajib dipilih bila QTY lebih dari 0.`;
+    return null;
+  }
+  if (size || sleeve) return `QTY sample ${item.name} harus lebih dari 0 bila ukuran atau lengan diisi. Kosongkan ukuran & lengan untuk produk tanpa sampel.`;
+  return null;
+}
+
 /**
  * Section field penjahit — Deadline Penjahit per item, QTY & ukuran & lengan sample, dan desain
  * penjahit. Dipakai di dalam dialog Edit PO supaya semua koreksi pasca-sepakati berada di
  * satu tempat.
  *
  * Semua isian memakai `defaultValue` dari data server (bukan state yang diisi saat tombol
- * diklik), jadi nilai lama selalu tampil apa adanya saat dialog dibuka — kecuali QTY sample
- * yang dikontrol agar ukuran/lengan bisa mati saat QTY 0. Dialog me-remount section ini tiap
- * kali dibuka sehingga input file & centang hapus ikut ter-reset.
+ * diklik), jadi nilai lama selalu tampil apa adanya saat dialog dibuka. Ukuran & lengan sample
+ * selalu aktif agar urutan pengisian bebas; kelengkapan sampel divalidasi di submit. Dialog
+ * me-remount section ini tiap kali dibuka sehingga input file & centang hapus ikut ter-reset.
  */
 export function PenjahitPlanSection({
   purchaseOrderId,
@@ -64,14 +93,13 @@ export function PenjahitPlanSection({
 }) {
   const router = useRouter();
   const [fileNames, setFileNames] = useState<Record<string, string[]>>({});
-  // QTY sample dikontrol agar ukuran & lengan bisa dinonaktifkan saat QTY 0 (tanpa sample).
-  // Nilai awal mengikuti data server; dialog di-remount tiap dibuka sehingga state selalu segar.
+  // QTY sample dikontrol sebagai state form; nilai awal mengikuti data server dan dialog
+  // di-remount tiap dibuka sehingga state selalu segar.
   const [sampleQtys, setSampleQtys] = useState<Record<string, string>>(() =>
     Object.fromEntries(items.map((item) => [item.id, String(hasStoredSample(item) ? item.sampleQty ?? 1 : 0)])),
   );
   const sampleQtyValue = (item: PenjahitPlanItem) =>
     sampleQtys[item.id] ?? String(hasStoredSample(item) ? item.sampleQty ?? 1 : 0);
-  const sampleEnabled = (item: PenjahitPlanItem) => Number(sampleQtyValue(item)) > 0;
 
   const [state, formAction, pending] = useActionState(async (prevState: { error: string | null; success: boolean }, formData: FormData) => {
     // Notifikasi proses: upload desain bisa lama, jadi beri umpan balik toast
@@ -82,36 +110,59 @@ export function PenjahitPlanSection({
       description: "Menunggu deadline, sampel, dan desain selesai disimpan.",
       timeout: 0,
     });
+    // Validasi sampel dulu, sebelum gambar diunggah: kegagalan di sini tampil inline di
+    // dialog (bukan layar error penuh) dan pengguna bisa langsung melengkapinya.
+    const validationError = items
+      .map((item) => sampleValidationError(
+        item,
+        String(formData.get(`sampleQty-${item.id}`) ?? ""),
+        String(formData.get(`sampleSize-${item.id}`) ?? ""),
+        String(formData.get(`sampleSleeve-${item.id}`) ?? ""),
+      ))
+      .find((message) => message !== null) ?? null;
+    if (validationError) {
+      toast.update(toastId, {
+        type: "error",
+        title: "Perubahan penjahit belum tersimpan",
+        description: validationError,
+        timeout: 8000,
+      });
+      return { error: validationError, success: false };
+    }
+    let result: Awaited<ReturnType<typeof savePenjahitPlanAction>>;
     try {
-      const result = await savePenjahitPlanAction(prevState, formData);
-      if (result.success) {
-        toast.update(toastId, {
-          type: "success",
-          title: "Perubahan penjahit tersimpan",
-          description: "Deadline, sampel, dan desain penjahit sudah diperbarui.",
-          timeout: 6000,
-        });
-        // Sukses: tutup dialog + muat ulang data server (deadline & thumbnail ikut segar).
-        onSaved();
-        router.refresh();
-      } else {
-        toast.update(toastId, {
-          type: "error",
-          title: "Perubahan penjahit belum tersimpan",
-          description: result.error ?? "Coba lagi.",
-          timeout: 8000,
-        });
-      }
-      return result;
-    } catch (error) {
+      result = await savePenjahitPlanAction(prevState, formData);
+    } catch {
+      // Kegagalan transport/server dilaporkan inline agar dialog tetap terbuka untuk
+      // dicoba lagi — jangan dilempar ke error boundary halaman.
       toast.update(toastId, {
         type: "error",
         title: "Perubahan penjahit belum tersimpan",
         description: "Terjadi kesalahan saat menyimpan. Coba lagi.",
         timeout: 8000,
       });
-      throw error;
+      return { error: "Terjadi kesalahan saat menyimpan. Coba lagi.", success: false };
     }
+    if (result.success) {
+      toast.update(toastId, {
+        type: "success",
+        title: "Perubahan penjahit tersimpan",
+        description: "Deadline, sampel, dan desain penjahit sudah diperbarui.",
+        timeout: 6000,
+      });
+      // Sukses: tutup dialog + muat ulang data server (deadline & thumbnail ikut segar).
+      // Di luar try simpan agar kegagalan refresh tidak menggagalkan simpanan yang sukses.
+      onSaved();
+      router.refresh();
+    } else {
+      toast.update(toastId, {
+        type: "error",
+        title: "Perubahan penjahit belum tersimpan",
+        description: result.error ?? "Coba lagi.",
+        timeout: 8000,
+      });
+    }
+    return result;
   }, { error: null, success: false });
 
   return (
@@ -196,9 +247,8 @@ export function PenjahitPlanSection({
                     id={`penjahit-sample-size-${item.id}`}
                     name={`sampleSize-${item.id}`}
                     type="text"
-                    disabled={!sampleEnabled(item)}
                     maxLength={40}
-                    defaultValue={item.sampleSize ?? ""}
+                    defaultValue={storedSample(item).size}
                     placeholder="Mis. M"
                   />
                 </Field>
@@ -207,19 +257,19 @@ export function PenjahitPlanSection({
                   <NativeSelect
                     id={`penjahit-sample-sleeve-${item.id}`}
                     name={`sampleSleeve-${item.id}`}
-                    disabled={!sampleEnabled(item)}
-                    defaultValue={item.sampleSleeve ?? ""}
+                    defaultValue={storedSample(item).sleeve}
                   >
-                    <NativeSelectOption value="" disabled>Pilih lengan</NativeSelectOption>
+                    <NativeSelectOption value="">Pilih lengan</NativeSelectOption>
                     <NativeSelectOption value="PENDEK">Pendek</NativeSelectOption>
                     <NativeSelectOption value="PANJANG">Panjang</NativeSelectOption>
                   </NativeSelect>
                 </Field>
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
-                QTY sample 0 berarti produk ini tanpa sample: ukuran dan lengan tidak wajib dan tidak dicetak. Bila QTY lebih dari 0, ukuran dan
-                lengan sample wajib diisi. Sampel tampil di NOTE PDF penjahit sebagai &quot;SAMPLE SIZE ... JML ...&quot; dan tidak dicetak di PDF
-                customer. Lengan menentukan baris PENDEK/PANJANG di tabel ukuran yang menerima qty sampel.
+                Isian boleh dimulai dari mana saja. Bila ada sampel, lengkapi ketiganya: QTY lebih dari 0, ukuran, dan lengan sample wajib diisi
+                semua. QTY 0 berarti produk ini tanpa sample — kosongkan juga ukuran dan lengan, ketiganya tidak dicetak. Sampel tampil di NOTE
+                PDF penjahit sebagai &quot;SAMPLE SIZE ... JML ...&quot; dan tidak dicetak di PDF customer. Lengan menentukan baris PENDEK/PANJANG
+                di tabel ukuran yang menerima qty sampel.
               </p>
               {item.designs.length ? (
                 <div className="mt-3 flex flex-wrap items-start gap-3">

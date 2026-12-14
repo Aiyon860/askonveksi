@@ -1851,7 +1851,7 @@ test("Sprint 11 (R3): form Edit PDF Penjahit — skema, aksi, dialog, rute desai
   assert.match(dialogSource, /deadline-\$\{item\.id\}/);
   assert.match(dialogSource, /design-\$\{item\.id\}/);
   assert.match(dialogSource, /defaultValue=\{item\.deadline \?\? ""\}/);
-  assert.match(dialogSource, /defaultValue=\{item\.sampleSize \?\? ""\}/);
+  assert.match(dialogSource, /defaultValue=\{storedSample\(item\)\.size\}/);
   assert.match(penjahitDialogSource, /PenjahitPlanSection/);
   assert.match(penjahitDialogSource, /Edit PDF Penjahit/);
   // Notifikasi proses simpan: toast loading saat upload/aksi berjalan, lalu sukses/gagal.
