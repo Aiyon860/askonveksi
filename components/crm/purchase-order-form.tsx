@@ -713,10 +713,9 @@ export function PurchaseOrderForm({
             <Field><FieldLabel htmlFor={`po-instansi-${fieldKey}`} required>Perusahaan/Instansi</FieldLabel><Input id={`po-instansi-${fieldKey}`} name="instansi" required minLength={2} maxLength={160} value={header.instansi} onChange={(event) => setHeader((prev) => ({ ...prev, instansi: event.target.value }))} placeholder="Contoh: PT Maju / Dinas Pendidikan" /></Field>
             <Field><FieldLabel htmlFor={`po-order-date-${fieldKey}`}>Tanggal order</FieldLabel><Input id={`po-order-date-${fieldKey}`} name="orderDate" type="date" value={selectedOrderDate} onChange={(event) => { const nextOrderDate = event.currentTarget.value; setSelectedOrderDate(nextOrderDate); setDeadline(""); setDeadlineMode("PRESET"); setDesignDeadline((current) => current && current < nextOrderDate ? "" : current); setHasChangedOrderDate(true); }} /></Field>
             <Field>
-              <FieldLabel htmlFor={`po-deadline-${fieldKey}`} required>Deadline produksi</FieldLabel>
+              <FieldLabel htmlFor={`po-deadline-${fieldKey}`}>Deadline produksi (opsional)</FieldLabel>
               <NativeSelect
                 id={`po-deadline-${fieldKey}`}
-                required
                 value={deadlineMode === "CUSTOM" ? CUSTOM_PRODUCTION_DEADLINE_VALUE : deadline}
                 onChange={(event) => {
                   const next = event.currentTarget.value;
@@ -730,7 +729,7 @@ export function PurchaseOrderForm({
                 }}
                 className="w-full"
               >
-                <NativeSelectOption value="" disabled>Pilih deadline produksi</NativeSelectOption>
+                <NativeSelectOption value="">Tanpa deadline</NativeSelectOption>
                 {deadlineOptions.map((option) => (
                   <NativeSelectOption key={option.value} value={option.value}>{option.label}</NativeSelectOption>
                 ))}
@@ -741,7 +740,6 @@ export function PurchaseOrderForm({
                   id={`po-deadline-custom-${fieldKey}`}
                   name="deadline"
                   type="date"
-                  required
                   min={selectedOrderDate || jakartaToday()}
                   value={deadline}
                   aria-label="Tanggal deadline produksi kustom"
@@ -750,7 +748,7 @@ export function PurchaseOrderForm({
               ) : (
                 <input type="hidden" name="deadline" value={deadline} />
               )}
-              <FieldDescription>Dihitung dari tanggal order, atau pilih tanggal kustom sesuai kebutuhan.</FieldDescription>
+              <FieldDescription>Opsional — biarkan “Tanpa deadline” bila belum ada tanggal; di dokumen tampil “-”. Dihitung dari tanggal order, atau pilih tanggal kustom.</FieldDescription>
             </Field>
             <Field><FieldLabel htmlFor={`po-design-deadline-${fieldKey}`} required>Deadline upload desain</FieldLabel><Input id={`po-design-deadline-${fieldKey}`} name="designDeadline" type="date" required min={selectedOrderDate || jakartaToday()} value={designDeadline} onChange={(event) => setDesignDeadline(event.currentTarget.value)} /></Field>
             <Field>

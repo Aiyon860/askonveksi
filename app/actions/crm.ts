@@ -2292,7 +2292,8 @@ export async function agreePurchaseOrderAction(formData: FormData) {
       if (purchaseOrder.opportunity.invoices.length) throw new UserFacingError("Selesaikan invoice draft sebelum menyepakati PO.");
       if (purchaseOrder.opportunity.purchaseOrders.length) throw new UserFacingError("PO sudah disepakati dan bersifat final.");
       if (!purchaseOrder.sizes.length) throw new UserFacingError("PO belum memiliki ukuran dan jumlah.");
-      if (!purchaseOrder.garmentType || !purchaseOrder.deadline) throw new UserFacingError("Jenis pakaian dan deadline produksi wajib dilengkapi sebelum PO disepakati.");
+      // Deadline produksi opsional (permintaan client): PO boleh disepakati tanpa deadline.
+      if (!purchaseOrder.garmentType) throw new UserFacingError("Jenis pakaian wajib dilengkapi sebelum PO disepakati.");
       // Sepakati PO dibuka bersama "Kirim 1 set PDF" begitu desain SETIAP produk terunggah
       // (tanpa langkah konfirmasi customer); DEVELOPER/OWNER tetap bisa melewatinya (AGENTS.md).
       const agreedUploadedItemIds = new Set((purchaseOrder.designTask?.revisions ?? []).map((revision) => revision.itemId));
@@ -3736,7 +3737,7 @@ async function finalizeDeal(tx: Tx, actor: Actor, invoiceId: string, initialPaym
   if (!invoice.pendingPayment) throw new UserFacingError("Jadwal pembayaran invoice tidak ditemukan.");
   if (invoice.purchaseOrder.status !== "AGREED") throw new UserFacingError("Invoice tidak terhubung ke PO Disepakati.");
   if (!invoice.purchaseOrder.garmentType) throw new UserFacingError("Jenis pakaian pada PO final belum ditentukan.");
-  if (!invoice.purchaseOrder.deadline) throw new UserFacingError("Deadline produksi pada PO final belum ditentukan.");
+  if (!invoice.purchaseOrder.deadline) throw new UserFacingError("Deadline produksi pada PO final belum ditentukan. Isi deadline lewat Edit PO sebelum Deal.");
   if (invoice.opportunity.stage !== "NEGOSIASI") throw new UserFacingError("Peluang tidak lagi berada di Negosiasi.");
   if (invoice.opportunity.purchaseOrders.length || invoice.opportunity.invoices.length) throw new UserFacingError("Selesaikan seluruh draft PO dan invoice sebelum Deal.");
   // Satu PO hanya boleh punya satu Sales Order (`SalesOrder.purchaseOrderId` unik), termasuk SO

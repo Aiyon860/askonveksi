@@ -414,7 +414,8 @@ export const purchaseOrderDraftSchema = z.object({
   sampleSize: optionalText(40),
   designNotes: optionalText(4000),
   notes: optionalText(4000),
-  deadline: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Deadline produksi wajib dipilih."),
+  // Deadline produksi opsional (permintaan client): kosong = belum ada deadline, tampil "-" di dokumen.
+  deadline: optionalDateText,
   designDeadline: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Deadline desain wajib dipilih."),
   // Checkbox Deposit: hanya PO yang dicentang yang menampilkan tombol Isi Deposit di tab PO.
   depositRequired: z.boolean(),
@@ -508,7 +509,8 @@ export const purchaseOrderCorrectionSchema = z.object({
   version: requiredVersion,
   instansi: z.string().trim().min(2, "Instansi minimal 2 karakter.").max(160),
   customerReference: optionalText(120),
-  deadline: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Deadline produksi wajib dipilih."),
+  // Deadline produksi opsional: kosong berarti PO tanpa deadline ("-" di dokumen).
+  deadline: optionalDateText,
   // PO yang belum punya tugas desain mengirim string kosong.
   designDeadline: optionalDateText,
   reason: optionalText(2000),
@@ -549,7 +551,8 @@ export const purchaseOrderInPlaceEditSchema = z.object({
   namaPOPenjahit: optionalFreeText,
   instansi: z.string().trim().min(2, "Instansi minimal 2 karakter.").max(160),
   orderDate: optionalText(10),
-  deadline: z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Deadline produksi wajib dipilih."),
+  // Deadline produksi opsional: kosong berarti PO tanpa deadline ("-" di dokumen).
+  deadline: optionalDateText,
   designDeadline: optionalDateText,
   sampleSize: optionalText(40),
   notes: optionalText(4000),

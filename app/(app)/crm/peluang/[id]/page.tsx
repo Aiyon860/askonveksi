@@ -183,7 +183,7 @@ async function OpportunityContent({ id, initialTab, historyPage, documentId }: {
       : designUploadedCount === designItems.length && designItems.length > 0
         ? "Desain tersimpan dan dipakai ulang. Ubah dari Edit PO bila ingin mengganti gambar."
         : "Unggah desain lewat Edit PO bila sudah tersedia.";
-  const canAgreePurchaseOrderDraft = Boolean(poDraft?.garmentType && poDraft.deadline && poDraft.sizes.length && designItems.length > 0 && designUploadedCount === designItems.length);
+  const canAgreePurchaseOrderDraft = Boolean(poDraft?.garmentType && poDraft.sizes.length && designItems.length > 0 && designUploadedCount === designItems.length);
   const depositForDraft = poDraft?.deposit
     ? {
         amount: poDraft.deposit.amount.toString(),
