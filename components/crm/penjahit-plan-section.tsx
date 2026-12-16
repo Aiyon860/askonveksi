@@ -185,7 +185,7 @@ export function PenjahitPlanSection({
               <p className="mb-2 text-sm font-medium">{item.name}</p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field>
-                  <FieldLabel htmlFor={`penjahit-deadline-${item.id}`}>Deadline penjahit</FieldLabel>
+                  <FieldLabel htmlFor={`penjahit-deadline-${item.id}`}>Deadline penjahit (opsional)</FieldLabel>
                   <Input
                     id={`penjahit-deadline-${item.id}`}
                     name={`deadline-${item.id}`}

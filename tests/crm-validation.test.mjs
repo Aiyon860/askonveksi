@@ -543,9 +543,11 @@ test("PO memakai jenis pakaian, master ukuran, matriks lengan, dan roster", () =
   assert.equal(purchaseOrderDraftSchema.safeParse(valid).success, true);
   assert.equal(purchaseOrderDraftSchema.safeParse({ ...valid, orderDate: "2026-03-15", designDeadline: "2026-03-15" }).success, true);
   assert.equal(purchaseOrderDraftSchema.safeParse({ ...valid, orderDate: "2026-03-15", designDeadline: "2026-03-14" }).success, false);
+  // Deadline produksi opsional (permintaan client): kosong sah dan terbaca undefined.
   const missingDeadline = purchaseOrderDraftSchema.safeParse({ ...valid, deadline: "" });
-  assert.equal(missingDeadline.success, false);
-  assert.equal(missingDeadline.error.issues[0]?.message, "Deadline produksi wajib dipilih.");
+  assert.equal(missingDeadline.success, true);
+  assert.equal(missingDeadline.data.deadline, undefined);
+  assert.equal(purchaseOrderDraftSchema.safeParse({ ...valid, deadline: "30-09-2026" }).success, false);
   assert.equal(purchaseOrderDraftSchema.safeParse({ ...valid, designDeadline: "" }).success, false);
   // Bahan kini wajib per produk; header tetap diisi otomatis dari produk pertama.
   assert.equal(purchaseOrderDraftSchema.safeParse({ ...valid, items: [{ ...itemBase, material: "" }] }).success, false);
@@ -582,15 +584,17 @@ test("koreksi PO hanya menerima field yang tidak mengubah nilai invoice", () => 
   };
   assert.equal(purchaseOrderCorrectionSchema.safeParse(valid).success, true);
   // Referensi customer, jabatan, alasan, dan deadline desain boleh dikosongkan.
+  // Deadline produksi juga opsional: koreksi boleh mengosongkannya (tampil "-" di dokumen).
   assert.equal(purchaseOrderCorrectionSchema.safeParse({
     ...valid,
     customerReference: "",
+    deadline: "",
     designDeadline: "",
     reason: "",
     roster: [{ ...valid.roster[0], jabatan: "" }],
   }).success, true);
-  // Deadline produksi & instansi tetap wajib agar dokumen tidak kehilangan identitas.
-  assert.equal(purchaseOrderCorrectionSchema.safeParse({ ...valid, deadline: "" }).success, false);
+  // Instansi tetap wajib agar dokumen tidak kehilangan identitas.
+  assert.equal(purchaseOrderCorrectionSchema.safeParse({ ...valid, deadline: "bukan-tanggal" }).success, false);
   assert.equal(purchaseOrderCorrectionSchema.safeParse({ ...valid, instansi: "" }).success, false);
   // Nama roster minimal 2 karakter; jabatan mengikuti batas form PO (80).
   assert.equal(purchaseOrderCorrectionSchema.safeParse({ ...valid, roster: [{ ...valid.roster[0], name: "" }] }).success, false);
@@ -728,6 +732,7 @@ test("deadline produksi mengenali preset dan nilai kustom", () => {
   assert.equal(isProductionDeadlinePreset("2026-10-01", reference), false);
   assert.equal(CUSTOM_PRODUCTION_DEADLINE_VALUE, "CUSTOM");
   assert.equal(purchaseOrderDraftSchema.shape.deadline.safeParse("2026-09-16").success, true);
+  assert.equal(purchaseOrderDraftSchema.shape.deadline.safeParse("").success, true);
   assert.equal(purchaseOrderDraftSchema.shape.deadline.safeParse("CUSTOM").success, false);
 });
 

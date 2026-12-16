@@ -134,7 +134,7 @@ export async function correctPurchaseOrderAction(formData: FormData) {
 
     addDiff("instansi", auditFieldLabel("instansi"), purchaseOrder.instansi, parsed.data.instansi);
     addDiff("customerReference", auditFieldLabel("customerReference"), purchaseOrder.customerReference, parsed.data.customerReference ?? null);
-    addDiff("deadline", auditFieldLabel("deadline"), dateText(purchaseOrder.deadline), parsed.data.deadline);
+    addDiff("deadline", auditFieldLabel("deadline"), dateText(purchaseOrder.deadline), parsed.data.deadline ?? null);
     addDiff(
       "designDeadline",
       auditFieldLabel("designDeadline"),
@@ -161,7 +161,7 @@ export async function correctPurchaseOrderAction(formData: FormData) {
 
     if (!diffs.length) throw new UserFacingError("Tidak ada perubahan untuk disimpan.");
 
-    const deadlineChanged = dateText(purchaseOrder.deadline) !== parsed.data.deadline;
+    const deadlineChanged = dateText(purchaseOrder.deadline) !== (parsed.data.deadline ?? null);
     const opportunityId = await prisma.$transaction(async (tx) => {
       const guarded = await tx.purchaseOrder.updateMany({
         where: { id: purchaseOrder.id, version: parsed.data.version, status: "AGREED" },
@@ -169,7 +169,7 @@ export async function correctPurchaseOrderAction(formData: FormData) {
           version: { increment: 1 },
           instansi: parsed.data.instansi,
           customerReference: parsed.data.customerReference ?? null,
-          deadline: dateValue(parsed.data.deadline),
+          deadline: parsed.data.deadline ? dateValue(parsed.data.deadline) : null,
         },
       });
       if (guarded.count !== 1) {
@@ -199,8 +199,9 @@ export async function correctPurchaseOrderAction(formData: FormData) {
 
       // Work Order sudah terlanjur dibuat dengan deadline lama; samakan agar jadwal
       // produksi mengikuti koreksi PO. WO selesai/batal tidak diubah (arsip).
+      // Deadline PO dikosongkan: WO tetap memakai tanggal lama (kolom WO tidak nullable).
       let syncedWorkOrders: string[] = [];
-      if (deadlineChanged) {
+      if (deadlineChanged && parsed.data.deadline) {
         const workOrders = await tx.productionWorkOrder.findMany({
           where: { status: "ACTIVE", salesOrder: { purchaseOrderId: purchaseOrder.id } },
           select: { id: true, workOrderNo: true },
@@ -417,7 +418,7 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
     addDiff("namaPOPenjahit", auditFieldLabel("namaPOPenjahit"), purchaseOrder.namaPOPenjahit, parsed.data.namaPOPenjahit ?? null);
     addDiff("instansi", auditFieldLabel("instansi"), purchaseOrder.instansi, parsed.data.instansi);
     addDiff("orderDate", auditFieldLabel("orderDate"), dateText(purchaseOrder.orderDate), parsed.data.orderDate ?? null);
-    addDiff("deadline", auditFieldLabel("deadline"), dateText(purchaseOrder.deadline), parsed.data.deadline);
+    addDiff("deadline", auditFieldLabel("deadline"), dateText(purchaseOrder.deadline), parsed.data.deadline ?? null);
     addDiff("designDeadline", auditFieldLabel("designDeadline"), dateText(purchaseOrder.designTask?.deadline ?? null), purchaseOrder.designTask ? parsed.data.designDeadline ?? null : null);
     addDiff("sampleSize", auditFieldLabel("sampleSize"), purchaseOrder.sampleSize, parsed.data.sampleSize ?? null);
     addDiff("notes", auditFieldLabel("notes"), purchaseOrder.notes, parsed.data.notes ?? null);
@@ -456,8 +457,8 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
 
     if (!diffs.length && !designUploads.length) throw new UserFacingError("Tidak ada perubahan untuk disimpan.");
 
-    const deadline = dateValue(parsed.data.deadline);
-    const deadlineChanged = dateText(purchaseOrder.deadline) !== parsed.data.deadline;
+    const deadline = parsed.data.deadline ? dateValue(parsed.data.deadline) : null;
+    const deadlineChanged = dateText(purchaseOrder.deadline) !== (parsed.data.deadline ?? null);
     const firstItem = parsed.data.items[0];
     const storage = erpStorage(PO_DESIGNS_BUCKET);
     const uploadedPaths: string[] = [];
@@ -577,8 +578,9 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
       }
 
       // Work Order sudah memakai deadline lama; samakan agar jadwal produksi mengikuti PO.
+      // Deadline PO dikosongkan: WO tetap memakai tanggal lama (kolom WO tidak nullable).
       let syncedWorkOrders: string[] = [];
-      if (deadlineChanged) {
+      if (deadlineChanged && deadline) {
         const workOrders = await tx.productionWorkOrder.findMany({
           where: { status: "ACTIVE", salesOrder: { purchaseOrderId: purchaseOrder.id } },
           select: { id: true, workOrderNo: true },
