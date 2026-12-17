@@ -238,7 +238,13 @@ export function PenjahitPlanSection({
                     inputMode="numeric"
                     min={0}
                     value={sampleQtyValue(item)}
-                    onChange={(event) => setSampleQtys((prev) => ({ ...prev, [item.id]: event.currentTarget.value }))}
+                    onChange={(event) => {
+                      // Tangkap nilai di luar updater setState — event.currentTarget sudah null
+                      // saat updater dijalankan ulang oleh React (mis. ketikan cepat), sehingga
+                      // membaca event.currentTarget.value di dalam updater melempar error.
+                      const value = event.currentTarget.value;
+                      setSampleQtys((prev) => ({ ...prev, [item.id]: value }));
+                    }}
                   />
                 </Field>
                 <Field>
