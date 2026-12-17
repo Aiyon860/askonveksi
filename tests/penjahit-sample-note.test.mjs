@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const [schema, migration, sleeveMigration, dialog, actions, data, page, pdfRoute, pdf] = await Promise.all([
+const [schema, migration, sleeveMigration, dialog, actions, data, page, pdfRoute, pdf, planDialog] = await Promise.all([
   readFile(new URL("../prisma/schema.prisma", import.meta.url), "utf8"),
   readFile(new URL("../prisma/migrations/20261126010000_purchase_order_item_sample/migration.sql", import.meta.url), "utf8"),
   readFile(new URL("../prisma/migrations/20261205000000_purchase_order_item_sample_sleeve/migration.sql", import.meta.url), "utf8"),
@@ -12,6 +12,7 @@ const [schema, migration, sleeveMigration, dialog, actions, data, page, pdfRoute
   readFile(new URL("../app/(app)/crm/peluang/[id]/page.tsx", import.meta.url), "utf8"),
   readFile(new URL("../app/api/crm/purchase-order/[id]/pdf/route.ts", import.meta.url), "utf8"),
   readFile(new URL("../lib/crm/purchase-order-pdf.ts", import.meta.url), "utf8"),
+  readFile(new URL("../components/crm/penjahit-plan-dialog.tsx", import.meta.url), "utf8"),
 ]);
 
 test("sampel per produk tersimpan di DB dengan qty default 1", () => {
@@ -33,16 +34,18 @@ test("section penjahit menyediakan QTY sample (number, 0 = tanpa sample) dan Uku
   assert.match(dialog, /defaultValue=\{item\.deadline \?\? ""\}/);
 });
 
-test("action menyimpan sampel: tidak berubah dipertahankan, yang diubah harus lengkap", () => {
+test("action menyimpan sampel apa adanya: semua field opsional, kosong dan terisi sebagian sah", () => {
   assert.match(actions, /formData\.get\(`sampleQty-\$\{item\.id\}`\)/);
   assert.match(actions, /formData\.get\(`sampleSize-\$\{item\.id\}`\)/);
   assert.match(actions, /qty < 0/);
   assert.match(actions, /bilangan bulat minimal 0/);
-  // Sampel yang sama dengan simpanan (termasuk data lama tanpa lengan) dilewati validasinya.
-  assert.match(actions, /const hasStoredSample = Boolean\(item\.sampleSize\?\.trim\(\)\)/);
-  assert.match(actions, /cappedQty === storedQty && size === storedSize && sleeve === storedSleeve/);
-  assert.match(actions, /cappedQty === 0/);
-  assert.match(actions, /sampleSizes\.set\(item\.id, null\)/);
+  assert.match(actions, /sampleQtys\.set\(item\.id, Math\.min\(qty, 9999\)\)/);
+  assert.match(actions, /sampleSizes\.set\(item\.id, size \|\| null\)/);
+  assert.match(actions, /sampleSleeves\.set\(item\.id, sleeve\)/);
+  // Tidak ada lagi kewajiban kelengkapan: QTY > 0 tanpa ukuran/lengan, atau QTY 0 dengan keduanya terisi, tetap tersimpan.
+  assert.doesNotMatch(actions, /wajib diisi bila QTY/);
+  assert.doesNotMatch(actions, /wajib dipilih bila QTY/);
+  assert.doesNotMatch(actions, /harus lebih dari 0 bila ukuran atau lengan diisi/);
   assert.match(actions, /sampleQty: sampleQtys\.get\(item\.id\)!/);
   assert.match(actions, /sampleSize: sampleSizes\.get\(item\.id\) \?\? null/);
   // Sampel ikut tersalin saat PO direvisi per identitas produk (bukan per posisi).
@@ -78,11 +81,20 @@ test("isian sampel bebas urutan: ukuran & lengan selalu aktif, kelengkapan dival
   // Tidak ada gating disabled berdasarkan QTY — urutan pengisian tidak lagi menentukan field yang bisa diisi.
   assert.doesNotMatch(dialog, /disabled=\{!sampleEnabled\(item\)\}/);
   assert.match(dialog, /function sampleValidationError\(/);
-  assert.match(dialog, /qty === stored\.qty && size === stored\.size && sleeve === stored\.sleeve/);
+  // Validasi client hanya menyisakan QTY bilangan bulat ≥ 0; ukuran/lengan tidak pernah mewajibkan apa pun.
+  assert.match(dialog, /bilangan bulat minimal 0/);
+  assert.doesNotMatch(dialog, /wajib diisi bila QTY/);
+  assert.doesNotMatch(dialog, /wajib dipilih bila QTY/);
+  assert.doesNotMatch(dialog, /harus lebih dari 0 bila ukuran atau lengan diisi/);
   // Kegagalan simpan tidak lagi dilempar ke error boundary halaman.
   assert.doesNotMatch(dialog, /throw error;/);
-  assert.match(actions, /if \(!size\) throw new UserFacingError\(`Ukuran sample \$\{item\.name\} wajib diisi bila QTY lebih dari 0\.`\)/);
-  assert.match(actions, /QTY sample \$\{item\.name\} harus lebih dari 0 bila ukuran atau lengan diisi/);
+});
+
+test("popup dialog penjahit tidak menjadi scroll container (modal tidak kosong putih saat field item bawah di-focus)", () => {
+  // overflow-hidden pada popup masih bisa di-scroll programatik oleh focus/scrollIntoView
+  // ke input item 3/4, menggeser seluruh isi keluar kotak popup. overflow-clip tidak bisa.
+  assert.match(planDialog, /overflow-clip sm:max-w-3xl/);
+  assert.doesNotMatch(planDialog, /gap-4 overflow-hidden/);
 });
 
 test("TOTAL baris NOTE dan total lengan = order + sampel hanya di PDF penjahit", () => {
@@ -108,7 +120,7 @@ test("teks NOTE dicetak bold hitam (bukan abu-abu)", () => {
   assert.doesNotMatch(pdf, /noteText, \{[^}]*font: regular, color: rgb\(0\.28, 0\.28, 0\.28\)/);
 });
 
-test("lengan sample wajib dipilih bila QTY > 0 dan menentukan baris tabel ukuran PDF penjahit", () => {
+test("lengan sample opsional dan menentukan baris tabel ukuran PDF penjahit bila dipilih", () => {
   assert.match(schema, /sampleSleeve\s+SleeveLength\?/);
   assert.match(sleeveMigration, /ADD COLUMN IF NOT EXISTS "sampleSleeve" "SleeveLength"/);
   // Select tanpa required HTML dan selalu aktif: opsi kosong bisa dipilih lagi untuk produk tanpa sampel.
@@ -119,8 +131,8 @@ test("lengan sample wajib dipilih bila QTY > 0 dan menentukan baris tabel ukuran
   assert.match(select, /<NativeSelectOption value="">Pilih lengan<\/NativeSelectOption>/);
   assert.match(select, /<NativeSelectOption value="PENDEK">Pendek<\/NativeSelectOption>/);
   assert.match(select, /<NativeSelectOption value="PANJANG">Panjang<\/NativeSelectOption>/);
-  // Action menolak nilai selain dua pilihan dan ikut tersalin saat revisi.
-  assert.match(actions, /Lengan sample \$\{item\.name\} wajib dipilih/);
+  // Action hanya menerima dua pilihan (sisanya null) dan ikut tersalin saat revisi.
+  assert.doesNotMatch(actions, /Lengan sample \$\{item\.name\} wajib dipilih/);
   assert.match(actions, /sampleSleeve: sampleSleeves\.get\(item\.id\)!/);
   assert.match(actions, /sampleSleeve: previousItems\[position\]\?\.sampleSleeve \?\? null/);
   assert.match(actions, /sampleSleeve: sourceById\.get\(item\.key\)\?\.sampleSleeve \?\? null/);

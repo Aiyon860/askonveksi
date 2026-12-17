@@ -2420,11 +2420,9 @@ export async function recordPurchaseOrderDepositAction(_prevState: CrmActionStat
  * revisi PO tidak terpicu.
  * Kunci form per item: `deadline-<itemId>` ("" = kosong), `designs-<itemId>` (0..n file),
  * `sampleQty-<itemId>`, `sampleSize-<itemId>` (maks 40 karakter), `sampleSleeve-<itemId>`
- * (PENDEK|PANJANG, menentukan baris tabel ukuran PDF penjahit). Ketiganya selalu terkirim:
- * nilai yang sama dengan simpanan dipertahankan apa adanya (termasuk data lama tanpa lengan,
- * agar ubah tanggal/gambar saja tidak gagal di bagian sampel); nilai yang diubah harus lengkap
- * — QTY > 0 mewajibkan ukuran & lengan, QTY 0 hanya sah dengan ukuran & lengan kosong (tanpa
- * sampel). Tanpa kunci QTY, ketiga field sample tidak diubah.
+ * (PENDEK|PANJANG, menentukan baris tabel ukuran PDF penjahit). Ketiganya opsional dan selalu
+ * terkirim: disimpan apa adanya, termasuk kosong / 0 / terisi sebagian. Tanpa kunci QTY,
+ * ketiga field sample tidak diubah.
  * Hapus per gambar: `removeDesign-<designId>` = "1".
  */
 const PENJAHIT_DESIGN_MAX_PER_ITEM = 10;
@@ -2496,40 +2494,18 @@ export async function savePenjahitPlanAction(_prevState: CrmActionState, formDat
       if (typeof rawDeadline === "string") deadlines.set(item.id, optionalDate(rawDeadline.trim() || undefined));
 
       const rawSampleQty = formData.get(`sampleQty-${item.id}`);
-      // Kunci QTY selalu ada di dialog. Sampel yang dikirim sama persis dengan simpanan
-      // (termasuk data lama tanpa lengan) dipertahankan tanpa validasi kelengkapan, supaya
-      // mengubah deadline/gambar saja tidak gagal di bagian sampel. Sampel yang diubah harus
-      // lengkap: QTY > 0 mewajibkan ukuran & lengan; QTY 0 hanya sah dengan keduanya kosong.
-      // Tanpa kunci QTY, sample tidak diubah.
+      // Kunci QTY selalu ada di dialog. Ketiga field sampel opsional: disimpan apa adanya
+      // (kosong = 0 / null), boleh terisi sebagian. Tanpa kunci QTY, sample tidak diubah.
       if (typeof rawSampleQty === "string") {
         const qty = Number(rawSampleQty);
         if (!Number.isInteger(qty) || qty < 0) throw new UserFacingError(`QTY sample ${item.name} harus berupa bilangan bulat minimal 0.`);
-        const cappedQty = Math.min(qty, 9999);
         const rawSampleSize = formData.get(`sampleSize-${item.id}`);
         const size = typeof rawSampleSize === "string" ? rawSampleSize.trim().slice(0, 40) : "";
         const rawSampleSleeve = formData.get(`sampleSleeve-${item.id}`);
         const sleeve = rawSampleSleeve === "PENDEK" || rawSampleSleeve === "PANJANG" ? rawSampleSleeve : null;
-        // Sampel tersimpan yang tampil di dialog: hanya bila ukuran terisi & QTY > 0 (cermin UI).
-        const hasStoredSample = Boolean(item.sampleSize?.trim()) && (item.sampleQty ?? 1) > 0;
-        const storedQty = hasStoredSample ? item.sampleQty ?? 1 : 0;
-        const storedSize = hasStoredSample ? (item.sampleSize ?? "").trim().slice(0, 40) : "";
-        const storedSleeve = hasStoredSample ? item.sampleSleeve ?? null : null;
-        if (cappedQty === storedQty && size === storedSize && sleeve === storedSleeve) {
-          sampleQtys.set(item.id, cappedQty);
-          sampleSizes.set(item.id, size || null);
-          sampleSleeves.set(item.id, sleeve);
-        } else if (cappedQty === 0) {
-          if (size || sleeve) throw new UserFacingError(`QTY sample ${item.name} harus lebih dari 0 bila ukuran atau lengan diisi. Kosongkan ukuran & lengan untuk produk tanpa sampel.`);
-          sampleQtys.set(item.id, 0);
-          sampleSizes.set(item.id, null);
-          sampleSleeves.set(item.id, null);
-        } else {
-          if (!size) throw new UserFacingError(`Ukuran sample ${item.name} wajib diisi bila QTY lebih dari 0.`);
-          if (!sleeve) throw new UserFacingError(`Lengan sample ${item.name} wajib dipilih bila QTY lebih dari 0.`);
-          sampleQtys.set(item.id, cappedQty);
-          sampleSizes.set(item.id, size);
-          sampleSleeves.set(item.id, sleeve);
-        }
+        sampleQtys.set(item.id, Math.min(qty, 9999));
+        sampleSizes.set(item.id, size || null);
+        sampleSleeves.set(item.id, sleeve);
       }
 
       const files = formData.getAll(`designs-${item.id}`).filter((entry): entry is File => entry instanceof File && entry.size > 0);
