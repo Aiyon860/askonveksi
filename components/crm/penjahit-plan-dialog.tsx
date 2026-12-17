@@ -44,7 +44,11 @@ export function PenjahitPlanDialog({
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         {open ? (
-          <DialogContent className="flex max-h-[calc(100dvh-2rem)] w-full flex-col gap-4 overflow-hidden sm:max-w-3xl lg:max-w-5xl">
+          <DialogContent className="flex max-h-[calc(100dvh-2rem)] w-full flex-col gap-4 overflow-clip sm:max-w-3xl lg:max-w-5xl">
+            {/* overflow-clip, bukan overflow-hidden: popup tidak boleh menjadi scroll
+                container. overflow-hidden tetap bisa di-scroll programatik (focus atau
+                scrollIntoView ke field item bawah) sehingga seluruh isi popup bergeser
+                keluar kotaknya dan modal tampak putih kosong. */}
             <DialogHeader className="shrink-0 pr-10">
               <DialogTitle>{purchaseOrderNo ? `Edit PDF Penjahit ${purchaseOrderNo}` : "Edit PDF Penjahit"}</DialogTitle>
               <DialogDescription>

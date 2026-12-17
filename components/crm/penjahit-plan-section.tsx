@@ -38,32 +38,15 @@ function hasStoredSample(item: PenjahitPlanItem) {
   return Boolean(item.sampleSize?.trim()) && (item.sampleQty ?? 1) > 0;
 }
 
-/** Sampel tersimpan yang benar-benar tampil di form; data lama tanpa lengan tetap dianggap tersimpan apa adanya. */
+/** Ukuran & lengan tersimpan apa adanya; ketiganya opsional sehingga isian sebagian tetap tampil lagi saat dialog dibuka. */
 function storedSample(item: PenjahitPlanItem) {
-  return hasStoredSample(item)
-    ? { qty: item.sampleQty ?? 1, size: (item.sampleSize ?? "").trim(), sleeve: item.sampleSleeve ?? "" }
-    : { qty: 0, size: "", sleeve: "" };
+  return { size: (item.sampleSize ?? "").trim(), sleeve: item.sampleSleeve ?? "" };
 }
 
-/**
- * Validasi sampel sebelum unggahan apa pun dikirim. Nilai yang sama persis dengan simpanan
- * dilewatkan — termasuk data lama tanpa lengan — supaya mengubah tanggal/gambar saja tidak
- * gagal hanya karena bagian sampel lama belum lengkap. Nilai yang diubah harus lengkap:
- * QTY > 0 mewajibkan ukuran & lengan, QTY 0 hanya sah bila ukuran & lengan kosong.
- */
-function sampleValidationError(item: PenjahitPlanItem, qtyRaw: string, sizeRaw: string, sleeveRaw: string) {
+/** Semua field sampel opsional: satu-satunya aturan adalah QTY bilangan bulat ≥ 0 (kosong = 0). */
+function sampleValidationError(item: PenjahitPlanItem, qtyRaw: string) {
   const qty = Number(qtyRaw);
   if (!Number.isInteger(qty) || qty < 0) return `QTY sample ${item.name} harus berupa bilangan bulat minimal 0.`;
-  const size = sizeRaw.trim();
-  const sleeve = sleeveRaw === "PENDEK" || sleeveRaw === "PANJANG" ? sleeveRaw : "";
-  const stored = storedSample(item);
-  if (qty === stored.qty && size === stored.size && sleeve === stored.sleeve) return null;
-  if (qty > 0) {
-    if (!size) return `Ukuran sample ${item.name} wajib diisi bila QTY lebih dari 0.`;
-    if (!sleeve) return `Lengan sample ${item.name} wajib dipilih bila QTY lebih dari 0.`;
-    return null;
-  }
-  if (size || sleeve) return `QTY sample ${item.name} harus lebih dari 0 bila ukuran atau lengan diisi. Kosongkan ukuran & lengan untuk produk tanpa sampel.`;
   return null;
 }
 
@@ -74,7 +57,7 @@ function sampleValidationError(item: PenjahitPlanItem, qtyRaw: string, sizeRaw: 
  *
  * Semua isian memakai `defaultValue` dari data server (bukan state yang diisi saat tombol
  * diklik), jadi nilai lama selalu tampil apa adanya saat dialog dibuka. Ukuran & lengan sample
- * selalu aktif agar urutan pengisian bebas; kelengkapan sampel divalidasi di submit. Dialog
+ * selalu aktif agar urutan pengisian bebas; semua field sampel opsional. Dialog
  * me-remount section ini tiap kali dibuka sehingga input file & centang hapus ikut ter-reset.
  */
 export function PenjahitPlanSection({
@@ -111,14 +94,9 @@ export function PenjahitPlanSection({
       timeout: 0,
     });
     // Validasi sampel dulu, sebelum gambar diunggah: kegagalan di sini tampil inline di
-    // dialog (bukan layar error penuh) dan pengguna bisa langsung melengkapinya.
+    // dialog (bukan layar error penuh) dan pengguna bisa langsung memperbaikinya.
     const validationError = items
-      .map((item) => sampleValidationError(
-        item,
-        String(formData.get(`sampleQty-${item.id}`) ?? ""),
-        String(formData.get(`sampleSize-${item.id}`) ?? ""),
-        String(formData.get(`sampleSleeve-${item.id}`) ?? ""),
-      ))
+      .map((item) => sampleValidationError(item, String(formData.get(`sampleQty-${item.id}`) ?? "")))
       .find((message) => message !== null) ?? null;
     if (validationError) {
       toast.update(toastId, {
@@ -230,7 +208,7 @@ export function PenjahitPlanSection({
               </div>
               <div className="mt-3 grid gap-3 sm:grid-cols-3">
                 <Field>
-                  <FieldLabel htmlFor={`penjahit-sample-qty-${item.id}`}>QTY sample</FieldLabel>
+                  <FieldLabel htmlFor={`penjahit-sample-qty-${item.id}`}>QTY sample (opsional)</FieldLabel>
                   <Input
                     id={`penjahit-sample-qty-${item.id}`}
                     name={`sampleQty-${item.id}`}
@@ -248,7 +226,7 @@ export function PenjahitPlanSection({
                   />
                 </Field>
                 <Field>
-                  <FieldLabel htmlFor={`penjahit-sample-size-${item.id}`}>Ukuran sample</FieldLabel>
+                  <FieldLabel htmlFor={`penjahit-sample-size-${item.id}`}>Ukuran sample (opsional)</FieldLabel>
                   <Input
                     id={`penjahit-sample-size-${item.id}`}
                     name={`sampleSize-${item.id}`}
@@ -259,7 +237,7 @@ export function PenjahitPlanSection({
                   />
                 </Field>
                 <Field>
-                  <FieldLabel htmlFor={`penjahit-sample-sleeve-${item.id}`}>Lengan sample</FieldLabel>
+                  <FieldLabel htmlFor={`penjahit-sample-sleeve-${item.id}`}>Lengan sample (opsional)</FieldLabel>
                   <NativeSelect
                     id={`penjahit-sample-sleeve-${item.id}`}
                     name={`sampleSleeve-${item.id}`}
@@ -272,10 +250,10 @@ export function PenjahitPlanSection({
                 </Field>
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
-                Isian boleh dimulai dari mana saja. Bila ada sampel, lengkapi ketiganya: QTY lebih dari 0, ukuran, dan lengan sample wajib diisi
-                semua. QTY 0 berarti produk ini tanpa sample — kosongkan juga ukuran dan lengan, ketiganya tidak dicetak. Sampel tampil di NOTE
-                PDF penjahit sebagai &quot;SAMPLE SIZE ... JML ...&quot; dan tidak dicetak di PDF customer. Lengan menentukan baris PENDEK/PANJANG
-                di tabel ukuran yang menerima qty sampel.
+                Semua isian sampel bersifat opsional: QTY boleh kosong atau 0, ukuran dan lengan boleh kosong, dan boleh diisi sebagian.
+                Sampel hanya dicetak di NOTE PDF penjahit bila ukuran terisi dan QTY lebih dari 0 (sebagai &quot;SAMPLE SIZE ... JML ...&quot;,
+                tidak dicetak di PDF customer); lengan menentukan baris PENDEK/PANJANG yang menerima qty sampel, bila kosong sampel ikut
+                baris ukuran yang ada.
               </p>
               {item.designs.length ? (
                 <div className="mt-3 flex flex-wrap items-start gap-3">
