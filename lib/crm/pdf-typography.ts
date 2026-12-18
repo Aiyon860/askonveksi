@@ -13,12 +13,27 @@ export function wrapPdfText(value: string, font: PDFFont, size: number, maxWidth
   const words = value.split(/\s+/).filter(Boolean);
   const lines: string[] = [];
   let line = "";
+  // Kata yang lebih lebar dari kolom (mis. daftar warna tanpa spasi) dipecah per karakter.
+  const breakLongWord = (word: string) => {
+    let chunk = "";
+    for (const char of Array.from(word)) {
+      const candidate = chunk + char;
+      if (chunk && font.widthOfTextAtSize(candidate, size) > maxWidth) {
+        lines.push(chunk);
+        chunk = char;
+      } else {
+        chunk = candidate;
+      }
+    }
+    line = chunk;
+  };
   for (const word of words) {
     const candidate = line ? `${line} ${word}` : word;
     if (font.widthOfTextAtSize(candidate, size) <= maxWidth) line = candidate;
     else {
       if (line) lines.push(line);
-      line = word;
+      if (font.widthOfTextAtSize(word, size) <= maxWidth) line = word;
+      else breakLongWord(word);
     }
   }
   if (line) lines.push(line);
