@@ -64,8 +64,6 @@ const ACCESSORY_MARGIN = 14;
 const ACCESSORY_LOGO_CELL_WIDTH = 104;
 const ACCESSORY_LEFT_DATA_WIDTH = 252;
 const ACCESSORY_ROW_MIN_HEIGHT = 44;
-/** Tinggi baris gambar desain aksesoris mengikuti referensi (satu baris berjajar ke samping, tanpa bingkai). */
-const ACCESSORY_ASSET_ROW_HEIGHT = 250;
 const ACCESSORY_ASSET_GAP = 46;
 const ACCESSORY_ASSET_SPACING = 12;
 /** Jarak tabel jumlah dari dasar halaman; menyisakan ruang untuk footer. */
@@ -589,7 +587,8 @@ export async function createPurchaseOrderPdf(
 
   /**
    * Gambar desain aksesori sesuai referensi: tanpa bingkai, satu baris berjajar ke
-   * samping dengan tinggi seragam, lalu menyusut proporsional bila melebihi lebar konten.
+   * samping, dan diskalakan membesar agar memenuhi lebar konten (dibatasi ruang di
+   * atas tabel jumlah).
    */
   function drawAccessoryAssets(list: typeof embeddedAssets) {
     if (!list.length) return;
@@ -603,15 +602,21 @@ export async function createPurchaseOrderPdf(
       ACCESSORY_TABLE_NOTE_HEIGHT +
       ACCESSORY_TABLE_GAP +
       16;
-    let rowHeight = Math.min(ACCESSORY_ASSET_ROW_HEIGHT, y - tableReserve);
-    if (rowHeight < 80) {
+    let available = y - tableReserve;
+    if (available < 80) {
       addPage();
       y = A4.height - ACCESSORY_MARGIN;
-      rowHeight = Math.min(ACCESSORY_ASSET_ROW_HEIGHT, y - tableReserve);
+      available = y - tableReserve;
     }
-    rowHeight = Math.max(40, rowHeight);
+    const maxRowHeight = Math.max(40, available);
+    const imageAspectTotal = list.reduce((sum, asset) => sum + (asset.image ? asset.image.width / asset.image.height : 0), 0);
+    const placeholderWidth = list.reduce((sum, asset) => sum + (asset.image ? 0 : 120), 0);
+    const gapTotal = gapX * (list.length - 1);
+    // Tinggi baris yang membuat deretan gambar mengisi lebar konten penuh.
+    const fitRowHeight = imageAspectTotal > 0 ? (contentWidth - gapTotal - placeholderWidth) / imageAspectTotal : maxRowHeight;
+    const rowHeight = Math.max(40, Math.min(fitRowHeight, maxRowHeight));
     const naturalWidths = list.map((asset) => (asset.image ? (asset.image.width / asset.image.height) * rowHeight : 120));
-    const totalWidth = naturalWidths.reduce((sum, width) => sum + width, 0) + gapX * (list.length - 1);
+    const totalWidth = naturalWidths.reduce((sum, width) => sum + width, 0) + gapTotal;
     const scale = totalWidth > contentWidth ? contentWidth / totalWidth : 1;
     const drawHeight = rowHeight * scale;
     markUsed();
