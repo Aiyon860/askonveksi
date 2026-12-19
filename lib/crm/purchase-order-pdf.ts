@@ -64,8 +64,8 @@ const ACCESSORY_MARGIN = 14;
 const ACCESSORY_LOGO_CELL_WIDTH = 104;
 const ACCESSORY_LEFT_DATA_WIDTH = 252;
 const ACCESSORY_ROW_MIN_HEIGHT = 44;
-/** Tinggi baris gambar desain aksesoris (satu baris berjajar ke samping, tanpa bingkai). */
-const ACCESSORY_ASSET_ROW_HEIGHT = 227;
+/** Tinggi baris gambar desain aksesoris mengikuti referensi (satu baris berjajar ke samping, tanpa bingkai). */
+const ACCESSORY_ASSET_ROW_HEIGHT = 250;
 const ACCESSORY_ASSET_GAP = 46;
 const ACCESSORY_ASSET_SPACING = 12;
 /** Jarak tabel jumlah dari dasar halaman; menyisakan ruang untuk footer. */
