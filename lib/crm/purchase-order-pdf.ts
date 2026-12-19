@@ -59,6 +59,23 @@ const HEADER_BULLET_INDENT = 8;
 const HEADER_ROW_MIN_HEIGHT = 34;
 const HEADER_LINE_HEIGHT = 15;
 const HEADER_POLA_ROW_HEIGHT = 32;
+/** Geometri lembar PO aksesoris mengikuti referensi: margin tipis, kop tanpa judul. */
+const ACCESSORY_MARGIN = 14;
+const ACCESSORY_LOGO_CELL_WIDTH = 104;
+const ACCESSORY_LEFT_DATA_WIDTH = 252;
+const ACCESSORY_ROW_MIN_HEIGHT = 44;
+/** Tinggi baris gambar desain aksesoris (satu baris berjajar ke samping, tanpa bingkai). */
+const ACCESSORY_ASSET_ROW_HEIGHT = 227;
+const ACCESSORY_ASSET_GAP = 46;
+const ACCESSORY_ASSET_SPACING = 12;
+/** Jarak tabel jumlah dari dasar halaman; menyisakan ruang untuk footer. */
+const ACCESSORY_BOTTOM_MARGIN = 34;
+const ACCESSORY_TABLE_LABEL_WIDTH = 84;
+const ACCESSORY_TABLE_TOTAL_WIDTH = 88;
+const ACCESSORY_TABLE_HEADER_HEIGHT = 46;
+const ACCESSORY_TABLE_BODY_HEIGHT = 46;
+const ACCESSORY_TABLE_NOTE_HEIGHT = 44;
+const ACCESSORY_TABLE_GAP = 10;
 const TABLE_ROW_HEIGHT = 26;
 const HEADING_BAR_HEIGHT = 26;
 /** Baris roster per halaman A4; sisanya lanjut ke halaman berikutnya. */
@@ -183,10 +200,10 @@ export async function createPurchaseOrderPdf(
   }
 
   /** Isi satu sel tabel identitas menjadi baris-baris siap gambar (dipotong sesuai lebar kolom). */
-  function cellLines(cell: HeaderCell, maxWidth: number): HeaderLine[] {
+  function cellLines(cell: HeaderCell, maxWidth: number, blankIfEmpty = false): HeaderLine[] {
     const hasMultilineColor = Boolean(cell.bullets?.length || cell.footerLine);
     if (!hasMultilineColor) {
-      return wrapPdfText(safe(`${cell.label} : ${cell.value ?? "-"}`), cell.highlight ? bold : regular, MIN_FONT_SIZE, maxWidth)
+      return wrapPdfText(safe(`${cell.label} : ${cell.value ?? (blankIfEmpty ? "" : "-")}`), cell.highlight ? bold : regular, MIN_FONT_SIZE, maxWidth)
         .slice(0, 2)
         .map((line) => ({ runs: [{ text: line, bold: false }] }));
     }
@@ -215,9 +232,22 @@ export async function createPurchaseOrderPdf(
   function drawSheetHeader(item: PurchaseOrderPdfItem | null, freshPage: boolean) {
     if (freshPage) addPage();
     markUsed();
-    const title = variant === "penjahit" ? "PURCHASE ORDER — PENJAHIT" : "PURCHASE ORDER";
-    page.drawText(title, { x: margin, y: y - 12, size: 14, font: bold, color: rgb(0.12, 0.12, 0.12) });
-    y -= 26;
+    const accessorySheet = (item?.garmentType ?? data.garmentType) === "AKSESORI";
+    if (accessorySheet) {
+      // Referensi aksesoris: kop langsung dari tepi atas, tanpa judul "PURCHASE ORDER".
+      y = A4.height - ACCESSORY_MARGIN;
+    } else {
+      const title = variant === "penjahit" ? "PURCHASE ORDER — PENJAHIT" : "PURCHASE ORDER";
+      page.drawText(title, { x: margin, y: y - 12, size: 14, font: bold, color: rgb(0.12, 0.12, 0.12) });
+      y -= 26;
+    }
+    const hMargin = accessorySheet ? ACCESSORY_MARGIN : margin;
+    const hContentWidth = accessorySheet ? A4.width - hMargin * 2 : CONTENT_WIDTH;
+    const hLogoWidth = accessorySheet ? ACCESSORY_LOGO_CELL_WIDTH : HEADER_LOGO_CELL_WIDTH;
+    const hDataWidths = accessorySheet
+      ? ([ACCESSORY_LEFT_DATA_WIDTH, hContentWidth - ACCESSORY_LOGO_CELL_WIDTH - ACCESSORY_LEFT_DATA_WIDTH] as const)
+      : HEADER_DATA_COLUMN_WIDTHS;
+    const hRowMinHeight = accessorySheet ? ACCESSORY_ROW_MIN_HEIGHT : HEADER_ROW_MIN_HEIGHT;
 
     const decoration = item?.decorationMethods.length ? item.decorationMethods : poDecoration;
     // Warna mengikuti produk: satu PO boleh memuat beberapa warna berbeda.
@@ -259,12 +289,12 @@ export async function createPurchaseOrderPdf(
     ];
 
     const cellLinesByRow = rows.map((row) =>
-      row.map((cell, columnIndex) => cellLines(cell, HEADER_DATA_COLUMN_WIDTHS[columnIndex] - HEADER_CELL_PADDING * 2)),
+      row.map((cell, columnIndex) => cellLines(cell, hDataWidths[columnIndex] - HEADER_CELL_PADDING * 2, accessorySheet)),
     );
-    // Tinggi tiap baris mengikuti isinya (minimal 34 pt) supaya kop tetap ringkas.
-    const rowHeights = cellLinesByRow.map((cells) => Math.max(HEADER_ROW_MIN_HEIGHT, ...cells.map((lines) => lines.length * HEADER_LINE_HEIGHT + 14)));
+    // Tinggi tiap baris mengikuti isinya (minimal 34 pt; aksesoris 38 pt) supaya kop tetap ringkas.
+    const rowHeights = cellLinesByRow.map((cells) => Math.max(hRowMinHeight, ...cells.map((lines) => lines.length * HEADER_LINE_HEIGHT + 14)));
     const tableHeight = rowHeights.reduce((sum, height) => sum + height, 0);
-    if (y - tableHeight - HEADER_POLA_ROW_HEIGHT - 18 < margin) {
+    if (y - tableHeight - HEADER_POLA_ROW_HEIGHT - 18 < hMargin) {
       addPage();
       markUsed();
     }
@@ -277,10 +307,10 @@ export async function createPurchaseOrderPdf(
       cursorTop -= height;
     }
 
-    page.drawRectangle({ x: margin, y: tableBottom, width: HEADER_LOGO_CELL_WIDTH, height: tableHeight, borderWidth: 0.8, borderColor: BORDER });
-    const logoScale = logo.scaleToFit(HEADER_LOGO_CELL_WIDTH - 16, tableHeight - 20);
+    page.drawRectangle({ x: hMargin, y: tableBottom, width: hLogoWidth, height: tableHeight, borderWidth: 0.8, borderColor: BORDER });
+    const logoScale = logo.scaleToFit(hLogoWidth - 16, tableHeight - 20);
     page.drawImage(logo, {
-      x: margin + (HEADER_LOGO_CELL_WIDTH - logoScale.width) / 2,
+      x: hMargin + (hLogoWidth - logoScale.width) / 2,
       y: tableBottom + (tableHeight - logoScale.height) / 2,
       width: logoScale.width,
       height: logoScale.height,
@@ -290,9 +320,9 @@ export async function createPurchaseOrderPdf(
       const rowTop = rowTops[rowIndex];
       const rowHeight = rowHeights[rowIndex];
       const rowBottom = rowTop - rowHeight;
-      let cellX = margin + HEADER_LOGO_CELL_WIDTH;
+      let cellX = hMargin + hLogoWidth;
       row.forEach((cell, columnIndex) => {
-        const cellWidth = HEADER_DATA_COLUMN_WIDTHS[columnIndex];
+        const cellWidth = hDataWidths[columnIndex];
         page.drawRectangle({ x: cellX, y: rowBottom, width: cellWidth, height: rowHeight, borderWidth: 0.8, borderColor: BORDER });
         const lines = cellLinesByRow[rowIndex][columnIndex];
         const offset = Math.max(4, (rowHeight - lines.length * HEADER_LINE_HEIGHT) / 2);
@@ -311,11 +341,11 @@ export async function createPurchaseOrderPdf(
 
     // Judul POLA menyatu langsung di bawah tabel identitas (tanpa jeda) sesuai gambar referensi.
     const sheetPola = item?.pola || data.pola || data.productName;
-    const polaText = clipPdfText(`POLA : ${safe(sheetPola.toUpperCase())}`, bold, 13, CONTENT_WIDTH - 24);
+    const polaText = clipPdfText(`POLA : ${safe(sheetPola.toUpperCase())}`, bold, 13, hContentWidth - 24);
     const polaBottom = tableBottom - HEADER_POLA_ROW_HEIGHT;
-    page.drawRectangle({ x: margin, y: polaBottom, width: CONTENT_WIDTH, height: HEADER_POLA_ROW_HEIGHT, borderWidth: 0.8, borderColor: BORDER, color: rgb(1, 1, 1) });
+    page.drawRectangle({ x: hMargin, y: polaBottom, width: hContentWidth, height: HEADER_POLA_ROW_HEIGHT, borderWidth: 0.8, borderColor: BORDER, color: rgb(1, 1, 1) });
     page.drawText(polaText, { x: (A4.width - bold.widthOfTextAtSize(polaText, 13)) / 2, y: polaBottom + (HEADER_POLA_ROW_HEIGHT - 10) / 2, size: 13, font: bold, color: rgb(0.12, 0.12, 0.12) });
-    y = polaBottom - 12;
+    y = polaBottom - (accessorySheet ? ACCESSORY_ASSET_GAP : 12);
   }
 
   /**
@@ -554,29 +584,104 @@ export async function createPurchaseOrderPdf(
   }
 
   /**
-   * Lembar aksesori hanya memuat jumlah produk. Catatan desain dicetak sebagai baris
-   * NOTE tepat di bawah angka jumlah, mengikuti gaya baris NOTE pada size chart.
+   * Gambar desain aksesori sesuai referensi: tanpa bingkai, satu baris berjajar ke
+   * samping dengan tinggi seragam, lalu menyusut proporsional bila melebihi lebar konten.
+   */
+  function drawAccessoryAssets(list: typeof embeddedAssets) {
+    if (!list.length) return;
+    const m = ACCESSORY_MARGIN;
+    const contentWidth = A4.width - m * 2;
+    const gapX = ACCESSORY_ASSET_SPACING;
+    const tableReserve =
+      ACCESSORY_BOTTOM_MARGIN +
+      ACCESSORY_TABLE_HEADER_HEIGHT +
+      ACCESSORY_TABLE_BODY_HEIGHT +
+      ACCESSORY_TABLE_NOTE_HEIGHT +
+      ACCESSORY_TABLE_GAP +
+      16;
+    let rowHeight = Math.min(ACCESSORY_ASSET_ROW_HEIGHT, y - tableReserve);
+    if (rowHeight < 80) {
+      addPage();
+      y = A4.height - ACCESSORY_MARGIN;
+      rowHeight = Math.min(ACCESSORY_ASSET_ROW_HEIGHT, y - tableReserve);
+    }
+    rowHeight = Math.max(40, rowHeight);
+    const naturalWidths = list.map((asset) => (asset.image ? (asset.image.width / asset.image.height) * rowHeight : 120));
+    const totalWidth = naturalWidths.reduce((sum, width) => sum + width, 0) + gapX * (list.length - 1);
+    const scale = totalWidth > contentWidth ? contentWidth / totalWidth : 1;
+    const drawHeight = rowHeight * scale;
+    markUsed();
+    const top = y;
+    let cursorX = m;
+    list.forEach((asset, index) => {
+      const width = naturalWidths[index] * scale;
+      if (asset.image) {
+        page.drawImage(asset.image, { x: cursorX, y: top - drawHeight, width, height: drawHeight });
+      } else {
+        page.drawText(asset.contentType === "application/pdf" ? "Lampiran PDF" : "Pratinjau tidak tersedia", { x: cursorX + 8, y: top - drawHeight / 2, size: MIN_FONT_SIZE, font: regular, color: rgb(0.42, 0.42, 0.42) });
+        page.drawText(clipPdfText(safe(asset.originalName), regular, MIN_FONT_SIZE, Math.max(20, width - 16)), { x: cursorX + 8, y: top - drawHeight / 2 - 18, size: MIN_FONT_SIZE, font: regular, color: rgb(0.42, 0.42, 0.42) });
+      }
+      cursorX += width + gapX * scale;
+    });
+    y = top - drawHeight;
+  }
+
+  /**
+   * Tabel jumlah PO aksesoris sesuai referensi: menempel di dasar halaman.
+   * Kolom SIZE (label gelap) | ALL SIZE | TOTAL, lalu baris NOTE abu-abu dengan kotak
+   * total terpisah di kanan. `label` tetap diterima untuk kompatibilitas pemanggil,
+   * tetapi tidak dicetak karena referensi tidak memakai bar judul.
    */
   function drawAccessoryTotal(quantity: number, label: string | null, note: string | null, sampleQty = 0) {
-    // Sisakan ruang untuk bar judul, kotak jumlah, dan baris NOTE agar tidak
-    // melewati dasar halaman.
-    if (y < margin + (note ? 130 : 90)) addPage();
+    void label;
+    const m = ACCESSORY_MARGIN;
+    const contentWidth = A4.width - m * 2;
+    const labelWidth = ACCESSORY_TABLE_LABEL_WIDTH;
+    const totalWidth = ACCESSORY_TABLE_TOTAL_WIDTH;
+    const midWidth = contentWidth - labelWidth - totalWidth;
+    const headerHeight = ACCESSORY_TABLE_HEADER_HEIGHT;
+    const bodyHeight = ACCESSORY_TABLE_BODY_HEIGHT;
+    const noteHeight = ACCESSORY_TABLE_NOTE_HEIGHT;
+    const gap = ACCESSORY_TABLE_GAP;
+    const blockHeight = headerHeight + bodyHeight + gap + noteHeight;
+    const bottom = ACCESSORY_BOTTOM_MARGIN;
+    // Konten (mis. gambar) yang sudah turun sampai area tabel dipindah ke halaman baru.
+    if (y < bottom + blockHeight - 12) addPage();
     markUsed();
-    drawHeadingBar(label ?? "JUMLAH PRODUK");
-    y -= 12;
-    page.drawRectangle({ x: margin, y: y - TABLE_ROW_HEIGHT, width: CONTENT_WIDTH, height: TABLE_ROW_HEIGHT, borderWidth: 0.5, borderColor: GRID });
-    page.drawText(String(quantity + sampleQty), { x: margin + 8, y: y - TABLE_ROW_HEIGHT + 8, size: MIN_FONT_SIZE, font: bold });
-    y -= TABLE_ROW_HEIGHT;
+    const labelX = m;
+    const midX = m + labelWidth;
+    const totalX = midX + midWidth;
+    let rowTop = bottom + blockHeight;
+
+    // Baris header gelap: SIZE | ALL SIZE | TOTAL.
+    page.drawRectangle({ x: labelX, y: rowTop - headerHeight, width: labelWidth, height: headerHeight, color: BAR_BG });
+    centeredText("SIZE", labelX, labelWidth, rowTop, headerHeight, bold, rgb(1, 1, 1));
+    page.drawRectangle({ x: midX, y: rowTop - headerHeight, width: midWidth, height: headerHeight, color: BAR_BG });
+    centeredText("ALL SIZE", midX, midWidth, rowTop, headerHeight, bold, rgb(1, 1, 1));
+    page.drawRectangle({ x: totalX, y: rowTop - headerHeight, width: totalWidth, height: headerHeight, color: BAR_BG });
+    centeredText("TOTAL", totalX, totalWidth, rowTop, headerHeight, bold, rgb(1, 1, 1));
+    rowTop -= headerHeight;
+
+    // Baris isi: sel label kiri tetap gelap, angka jumlah di tengah, total di kanan.
+    page.drawRectangle({ x: labelX, y: rowTop - bodyHeight, width: labelWidth, height: bodyHeight, color: BAR_BG });
+    page.drawRectangle({ x: midX, y: rowTop - bodyHeight, width: midWidth, height: bodyHeight, borderWidth: 0.8, borderColor: BORDER });
+    const bodyText = clipPdfText(String(quantity + sampleQty), bold, MIN_FONT_SIZE, midWidth - 12);
+    page.drawText(String(quantity + sampleQty), { x: midX + (midWidth - bold.widthOfTextAtSize(bodyText, MIN_FONT_SIZE)) / 2, y: cellBaseline(rowTop, bodyHeight), size: MIN_FONT_SIZE, font: bold });
+    page.drawRectangle({ x: totalX, y: rowTop - bodyHeight, width: totalWidth, height: bodyHeight, borderWidth: 0.8, borderColor: BORDER });
+    centeredText(String(quantity + sampleQty), totalX, totalWidth, rowTop, bodyHeight, bold);
+    rowTop -= bodyHeight + gap;
+
+    // Baris NOTE menempel langsung di bawah kotak jumlah produk (abu-abu + kotak total putih di kanan).
+    const noteBarWidth = contentWidth - totalWidth;
+    page.drawRectangle({ x: m, y: rowTop - noteHeight, width: noteBarWidth, height: noteHeight, color: NOTE_BG, borderWidth: 0.8, borderColor: BORDER });
+    page.drawText("NOTE:", { x: m + 10, y: cellBaseline(rowTop, noteHeight), size: MIN_FONT_SIZE, font: bold });
     if (note) {
-      // Baris NOTE menempel langsung di bawah kotak jumlah produk.
-      y -= 10;
-      page.drawRectangle({ x: margin, y: y - SIZE_CHART_NOTE_HEIGHT, width: CONTENT_WIDTH, height: SIZE_CHART_NOTE_HEIGHT, color: NOTE_BG, borderWidth: 0.8, borderColor: BORDER });
-      page.drawText("NOTE:", { x: margin + 8, y: cellBaseline(y, SIZE_CHART_NOTE_HEIGHT), size: MIN_FONT_SIZE, font: bold });
-      const noteText = clipPdfText(safe(note), regular, MIN_FONT_SIZE, CONTENT_WIDTH - 70);
-      page.drawText(noteText, { x: margin + 62, y: cellBaseline(y, SIZE_CHART_NOTE_HEIGHT), size: MIN_FONT_SIZE, font: bold, color: rgb(0.12, 0.12, 0.12) });
-      y -= SIZE_CHART_NOTE_HEIGHT;
+      const noteText = clipPdfText(safe(note), regular, MIN_FONT_SIZE, noteBarWidth - 80);
+      page.drawText(noteText, { x: m + 62, y: cellBaseline(rowTop, noteHeight), size: MIN_FONT_SIZE, font: bold, color: rgb(0.12, 0.12, 0.12) });
     }
-    y -= 10;
+    page.drawRectangle({ x: totalX, y: rowTop - noteHeight, width: totalWidth, height: noteHeight, borderWidth: 0.8, borderColor: BORDER });
+    centeredText(String(quantity + sampleQty), totalX, totalWidth, rowTop, noteHeight, bold);
+    y = bottom - 10;
   }
 
   function drawProductSheet(item: PurchaseOrderPdfItem) {
@@ -585,7 +690,7 @@ export async function createPurchaseOrderPdf(
     if ((item.garmentType ?? data.garmentType) === "AKSESORI") {
       // Aksesori tidak punya size chart, tapi desainnya tetap menempel di lembar produknya.
       // Desain penjahit sengaja dikecualikan: dicetak di halaman penuh tersendiri setelah lembar ini.
-      drawAssets(embeddedAssets.filter((asset) => asset.itemId === item.id && asset.kind !== "PENJAHIT_DESIGN"), item.name);
+      drawAccessoryAssets(embeddedAssets.filter((asset) => asset.itemId === item.id && asset.kind !== "PENJAHIT_DESIGN"));
       drawAccessoryTotal(quantity, `JUMLAH PRODUK — ${item.name.toUpperCase()}${itemKind ? ` (${itemKind.toUpperCase()})` : ""}`, noteFor(item), sampleQtyFor(item));
       return;
     }
@@ -725,7 +830,7 @@ export async function createPurchaseOrderPdf(
   } else {
     drawSheetHeader(null, false);
     if (isAccessory) {
-      drawAssets(embeddedAssets.filter((asset) => asset.kind !== "PENJAHIT_DESIGN"), null);
+      drawAccessoryAssets(embeddedAssets.filter((asset) => asset.kind !== "PENJAHIT_DESIGN"));
       drawAccessoryTotal(totalQuantity, null, noteFor(data.items[0]), sampleQtyFor(data.items[0]));
     } else {
       const aggregated = new Map<string, { size: string; sleeveLength: "PENDEK" | "PANJANG"; quantity: number }>();
