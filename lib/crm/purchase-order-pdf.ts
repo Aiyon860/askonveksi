@@ -209,18 +209,22 @@ export async function createPurchaseOrderPdf(
     }
     const lines: HeaderLine[] = [{ runs: [{ text: `${safe(cell.label)} :`, bold: false }] }];
     const bulletWidth = Math.max(20, maxWidth - HEADER_BULLET_INDENT);
+    const bulletPrefix = "\u2022 ";
+    const bulletIndentWidth = regular.widthOfTextAtSize(bulletPrefix, MIN_FONT_SIZE);
     for (const item of cell.bullets ?? []) {
-      const bulletPrefix = "\u2022 ";
-      const textWidth = Math.max(20, bulletWidth - regular.widthOfTextAtSize(bulletPrefix, MIN_FONT_SIZE));
-      lines.push({
-        indent: HEADER_BULLET_INDENT,
-        runs: [{ text: `${bulletPrefix}${clipPdfText(safe(item), regular, MIN_FONT_SIZE, textWidth)}`, bold: false }],
+      const textWidth = Math.max(20, bulletWidth - bulletIndentWidth);
+      wrapPdfText(safe(item), regular, MIN_FONT_SIZE, textWidth).forEach((text, index) => {
+        lines.push({
+          indent: index === 0 ? HEADER_BULLET_INDENT : HEADER_BULLET_INDENT + bulletIndentWidth,
+          runs: [{ text: `${index === 0 ? bulletPrefix : ""}${text}`, bold: false }],
+        });
       });
     }
     if (cell.footerLine) {
-      lines.push({
-        runs: [{ text: clipPdfText(safe(cell.footerLine), regular, MIN_FONT_SIZE, maxWidth), bold: false }],
-      });
+      // Variasi bisa memuat banyak warna; bungkus ke baris berikutnya alih-alih memotong dengan "...".
+      for (const text of wrapPdfText(safe(cell.footerLine), regular, MIN_FONT_SIZE, maxWidth)) {
+        lines.push({ runs: [{ text, bold: false }] });
+      }
     }
     return lines;
   }
