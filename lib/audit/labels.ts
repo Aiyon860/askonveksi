@@ -51,6 +51,7 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   PAYMENT_UPDATED: "Ubah pembayaran",
   PAYMENT_VOIDED: "Batalkan pembayaran",
   PAYMENT_SCHEDULED: "Jadwalkan pembayaran",
+  PAYMENT_SCHEDULE_UPDATED: "Ubah jadwal pembayaran",
   // Sales Order
   SALES_ORDER_CREATED: "Buat Sales Order",
   SALES_ORDER_CANCELLED: "Batalkan Sales Order",

@@ -71,6 +71,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       issuedAt: true,
       dueAt: true,
       purchaseOrder: { select: { purchaseOrderNo: true } },
+      opportunity: { select: { customer: { select: { name: true } } } },
       items: {
         select: {
           productName: true, size: true, description: true, quantity: true, unitPrice: true, grossAmount: true,
@@ -80,7 +81,23 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         orderBy: { position: "asc" },
       },
       addons: { select: { label: true, description: true, unitAmount: true, qty: true }, orderBy: { position: "asc" } },
-      salesOrder: { select: { payment: { select: { transactions: { select: { amount: true, status: true } } } } } },
+      pendingPayment: {
+        select: {
+          kind: true, initialValueType: true, initialValue: true, initialAmount: true,
+          terms: { select: { amount: true } },
+        },
+      },
+      salesOrder: {
+        select: {
+          payment: {
+            select: {
+              kind: true, initialValueType: true, initialValue: true, initialAmount: true,
+              transactions: { select: { amount: true, status: true } },
+              terms: { select: { amount: true } },
+            },
+          },
+        },
+      },
     },
   });
   if (!invoice) return new Response("Invoice tidak ditemukan.", { status: 404 });
@@ -135,6 +152,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   }
   const pdf = await createInvoicePdf({
     ...invoice,
+    // Nama customer mengikuti data customer terkini agar sama dengan PO dan pipeline; snapshot hanya cadangan.
+    snapshotCustomerName: invoice.opportunity.customer.name ?? invoice.snapshotCustomerName,
     snapshotBusinessName: businessName,
     snapshotBusinessPhone: businessPhone ?? null,
     snapshotBusinessEmail: businessEmail ?? null,

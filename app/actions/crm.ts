@@ -44,7 +44,9 @@ import {
   setOpportunityPinSchema,
   invoiceDraftSchema,
   invoiceIdSchema,
+  invoiceInitialAmountUpdateSchema,
   paymentDeadlineUpdateSchema,
+  paymentScheduleUpdateSchema,
   PURCHASE_ORDER_ATTACHMENT_MAX_BYTES,
   purchaseOrderDraftSchema,
   purchaseOrderIdSchema,
@@ -3579,6 +3581,314 @@ export async function updateInvoicePaymentDeadlinesAction(_prevState: CrmActionS
   }
 }
 
+/**
+ * Revisi nominal dan deadline jadwal pembayaran setelah invoice terbit.
+ * - PendingDealPayment (belum ada pembayaran awal): ubah DP dan termin langsung.
+ * - DealPayment (sudah ada pembayaran awal): ubah DP dan termin; bila transaksi DP
+ *   sudah aktif, nominalnya ikut disesuaikan dan sisa pembayaran dihitung ulang.
+ * Termin yang sudah dibayar nominalnya terkunci, hanya deadline yang boleh diubah.
+ */
+export async function updateInvoicePaymentScheduleAction(_prevState: CrmActionState, formData: FormData): Promise<CrmActionState> {
+  try {
+    const actor = await requireActor(DEAL_ROLES);
+    const parsed = paymentScheduleUpdateSchema.safeParse({
+      invoiceId: formValue(formData, "invoiceId"),
+      initialValueType: formValue(formData, "initialValueType"),
+      initialValue: formValue(formData, "initialValue"),
+      initialDueAt: formValue(formData, "initialDueAt"),
+      termAmount: formData.getAll("termAmount").map((value) => String(value)),
+      termDueAt: formData.getAll("termDueAt").map((value) => String(value)),
+    });
+    if (!parsed.success) throw new UserFacingError(firstValidationMessage(parsed.error));
+    const result = await runDealTransaction(async (tx) => {
+      const invoice = await tx.invoice.findUnique({
+        where: { id: parsed.data.invoiceId },
+        select: {
+          id: true, status: true, opportunityId: true, dueAt: true, total: true,
+          purchaseOrder: { select: { deposit: { select: { amount: true } } } },
+          pendingPayment: {
+            select: {
+              id: true, kind: true, initialValueType: true, initialValue: true, initialAmount: true, initialDueAt: true,
+              terms: { select: { id: true, position: true, amount: true, dueAt: true }, orderBy: { position: "asc" } },
+            },
+          },
+          salesOrder: {
+            select: {
+              id: true,
+              payment: {
+                select: {
+                  id: true, kind: true, initialValueType: true, initialValue: true, initialAmount: true, initialDueAt: true,
+                  terms: {
+                    select: { id: true, position: true, amount: true, dueAt: true, transactions: { where: { status: "ACTIVE" }, select: { id: true }, take: 1 } },
+                    orderBy: { position: "asc" },
+                  },
+                  transactions: { where: { paymentTermId: null, isDeposit: false, status: "ACTIVE" }, select: { id: true, amount: true, version: true }, take: 1 },
+                },
+              },
+            },
+          },
+        },
+      });
+      if (!invoice || invoice.status !== "ISSUED") throw new UserFacingError("Hanya invoice terbit yang jadwal pembayarannya dapat diubah.");
+      const target = invoice.pendingPayment
+        ? {
+            scope: "pending" as const, paymentId: invoice.pendingPayment.id, kind: invoice.pendingPayment.kind,
+            initialValueType: invoice.pendingPayment.initialValueType, initialValue: invoice.pendingPayment.initialValue,
+            initialAmount: invoice.pendingPayment.initialAmount, initialDueAt: invoice.pendingPayment.initialDueAt,
+            terms: invoice.pendingPayment.terms, initialTransaction: null as { id: string; amount: Prisma.Decimal; version: number } | null,
+          }
+        : invoice.salesOrder?.payment
+          ? {
+              scope: "payment" as const, paymentId: invoice.salesOrder.payment.id, kind: invoice.salesOrder.payment.kind,
+              initialValueType: invoice.salesOrder.payment.initialValueType, initialValue: invoice.salesOrder.payment.initialValue,
+              initialAmount: invoice.salesOrder.payment.initialAmount, initialDueAt: invoice.salesOrder.payment.initialDueAt,
+              terms: invoice.salesOrder.payment.terms, initialTransaction: invoice.salesOrder.payment.transactions[0] ?? null,
+            }
+          : null;
+      if (!target) throw new UserFacingError("Jadwal pembayaran invoice ini tidak ditemukan.");
+      if (!invoice.dueAt) throw new UserFacingError("Tgl. jatuh tempo invoice tidak tersedia.");
+      if (parsed.data.termAmount.length !== target.terms.length || parsed.data.termDueAt.length !== target.terms.length) {
+        throw new UserFacingError("Jumlah termin berubah. Muat ulang halaman.");
+      }
+      const depositAmount = invoice.purchaseOrder.deposit?.amount ?? new Prisma.Decimal(0);
+      const collectibleTotal = invoice.total.sub(depositAmount);
+      if (collectibleTotal.lte(0)) throw new UserFacingError("Deposit sudah menutup seluruh total invoice.");
+      const requestedInitial = new Prisma.Decimal(parsed.data.initialValue);
+      if (target.kind !== "LUNAS") {
+        if (parsed.data.initialValueType === "PERCENTAGE" && requestedInitial.gt(100)) throw new UserFacingError("Persentase pembayaran maksimal 100%.");
+        if (parsed.data.initialValueType === "NOMINAL" && requestedInitial.lt(0)) throw new UserFacingError("Nominal pembayaran awal tidak valid.");
+      }
+      const initialValueType = target.kind === "LUNAS" ? "PERCENTAGE" as const : parsed.data.initialValueType;
+      const initialValue = target.kind === "LUNAS" ? new Prisma.Decimal(100) : requestedInitial;
+      const initialAmount = target.kind === "LUNAS"
+        ? collectibleTotal
+        : initialValueType === "PERCENTAGE"
+          ? roundInvoiceTotal(collectibleTotal.mul(initialValue).div(100))
+          : initialValue;
+      if (initialAmount.lt(0) || initialAmount.gt(collectibleTotal)) throw new UserFacingError("Nominal pembayaran awal tidak valid.");
+      if (target.kind !== "LUNAS" && initialAmount.gte(collectibleTotal)) {
+        throw new UserFacingError("Pembayaran awal harus lebih kecil dari sisa tagihan. Gunakan jenis Lunas untuk pelunasan penuh.");
+      }
+      const termAmounts = parsed.data.termAmount.map((value) => new Prisma.Decimal(value));
+      if (target.kind !== "LUNAS" && termAmounts.some((amount) => amount.lte(0))) throw new UserFacingError("Nominal termin harus lebih dari 0.");
+      if (target.scope === "payment") {
+        target.terms.forEach((term, index) => {
+          if (term.transactions.length && !termAmounts[index].eq(term.amount)) {
+            throw new UserFacingError(`Nominal Termin ${index + 1} sudah dibayar dan tidak dapat diubah.`);
+          }
+        });
+        if (initialAmount.gt(0) && !target.initialTransaction) {
+          throw new UserFacingError("Pembayaran awal belum tercatat. Catat pembayaran awal sebelum menaikkan nominal DP.");
+        }
+        if (target.initialTransaction && initialAmount.lte(0)) {
+          throw new UserFacingError("Nominal pembayaran awal harus lebih dari 0 karena pembayaran awal sudah tercatat.");
+        }
+        if (target.initialTransaction) {
+          const otherPaid = await tx.paymentTransaction.aggregate({
+            where: { paymentId: target.paymentId, status: "ACTIVE", id: { not: target.initialTransaction.id } },
+            _sum: { amount: true },
+          });
+          if ((otherPaid._sum.amount ?? new Prisma.Decimal(0)).add(initialAmount).gt(invoice.total)) {
+            throw new UserFacingError("Nominal pembayaran awal membuat total pembayaran melebihi invoice.");
+          }
+        }
+      }
+      const initialDueAt = optionalDate(parsed.data.initialDueAt);
+      let previousDueAt = initialDueAt ?? invoice.dueAt;
+      let previousLabel = initialDueAt ? (target.kind === "DP" ? "deadline DP." : "deadline pembayaran awal.") : "jatuh tempo.";
+      const termUpdates = target.terms.map((term, position) => {
+        const dueAt = optionalDate(parsed.data.termDueAt[position]);
+        if (dueAt) {
+          if (dueAt <= previousDueAt) throw new UserFacingError(`Deadline Termin ${position + 1} minimal satu hari setelah ${previousLabel}`);
+          previousDueAt = dueAt;
+          previousLabel = `Deadline Termin ${position + 1}.`;
+        }
+        return { id: term.id, amount: termAmounts[position], dueAt };
+      });
+      const termTotal = termAmounts.reduce((sum, amount) => sum.add(amount), new Prisma.Decimal(0));
+      const expectedTerms = collectibleTotal.sub(initialAmount);
+      if (!termTotal.eq(expectedTerms)) {
+        throw new UserFacingError(depositAmount.gt(0) ? "Total seluruh termin harus sama dengan sisa setelah pembayaran awal dan deposit." : "Total seluruh termin harus sama dengan sisa setelah pembayaran awal.");
+      }
+      const before = paymentScheduleText({ kind: target.kind, initialAmount: target.initialAmount, initialDueAt: target.initialDueAt, terms: target.terms });
+      const after = paymentScheduleText({ kind: target.kind, initialAmount, initialDueAt, terms: termUpdates });
+      if (target.scope === "pending") {
+        await tx.pendingDealPayment.update({
+          where: { id: target.paymentId },
+          data: { initialValueType, initialValue, initialAmount, initialDueAt },
+        });
+        for (const term of termUpdates) {
+          await tx.pendingPaymentTerm.update({
+            where: { id: term.id },
+            data: { valueType: "NOMINAL", value: term.amount, amount: term.amount, dueAt: term.dueAt },
+          });
+        }
+      } else {
+        await tx.dealPayment.update({
+          where: { id: target.paymentId },
+          data: { initialValueType, initialValue, initialAmount, initialDueAt },
+        });
+        for (const term of termUpdates) {
+          await tx.paymentTerm.update({
+            where: { id: term.id },
+            data: { valueType: "NOMINAL", value: term.amount, amount: term.amount, dueAt: term.dueAt },
+          });
+        }
+        if (target.initialTransaction && !target.initialTransaction.amount.eq(initialAmount)) {
+          await tx.paymentTransaction.update({
+            where: { id: target.initialTransaction.id },
+            data: { amount: initialAmount, version: { increment: 1 } },
+          });
+          await audit(tx, actor, "PaymentTransaction", target.initialTransaction.id, "PAYMENT_UPDATED", ["amount", "version"], {
+            salesOrderId: invoice.salesOrder?.id ?? null,
+            previousAmount: target.initialTransaction.amount.toString(),
+            amount: initialAmount.toString(),
+            reason: "PAYMENT_SCHEDULE_UPDATED",
+          });
+        }
+        const activeTotals = await tx.paymentTransaction.aggregate({
+          where: { paymentId: target.paymentId, status: "ACTIVE" },
+          _sum: { amount: true },
+        });
+        await tx.dealPayment.update({
+          where: { id: target.paymentId },
+          data: { outstandingAmount: Prisma.Decimal.max(invoice.total.sub(activeTotals._sum.amount ?? new Prisma.Decimal(0)), new Prisma.Decimal(0)) },
+        });
+      }
+      await audit(tx, actor, "Invoice", invoice.id, "PAYMENT_SCHEDULE_UPDATED", ["paymentSchedule"], {
+        scope: target.scope,
+        initialValueType,
+        initialValue: initialValue.toString(),
+        initialAmount: initialAmount.toString(),
+        initialDueAt,
+        termAmounts: termAmounts.map((amount) => amount.toString()),
+        termDueAt: termUpdates.map((term) => term.dueAt),
+      }, [
+        {
+          field: "paymentSchedule",
+          label: auditFieldLabel("paymentSchedule"),
+          from: before,
+          to: after,
+        },
+      ]);
+      return { opportunityId: invoice.opportunityId, salesOrderId: target.scope === "payment" ? invoice.salesOrder?.id ?? null : null };
+    });
+
+    revalidatePath("/crm");
+    revalidateInvoiceList();
+    revalidatePath(`/crm/peluang/${result.opportunityId}`);
+    revalidatePath("/keuangan");
+    revalidatePath("/dashboard");
+    if (result.salesOrderId) revalidatePaymentMutationPaths(result.salesOrderId);
+    return crmActionSuccess();
+  } catch (error) {
+    return crmActionFailure(error);
+  }
+}
+
+/**
+ * Edit cepat nominal DP pada kartu jadwal pembayaran (sebelum deal).
+ * Jenis nominal menjadi NOMINAL; sisa tagihan dibagi ulang otomatis ke termin:
+ * kelebihan memotong termin dari terakhir, kekurangan ditambahkan ke termin terakhir.
+ */
+export async function updateInvoiceInitialAmountAction(_prevState: CrmActionState, formData: FormData): Promise<CrmActionState> {
+  try {
+    const actor = await requireActor(DEAL_ROLES);
+    const parsed = invoiceInitialAmountUpdateSchema.safeParse({
+      invoiceId: formValue(formData, "invoiceId"),
+      amount: formValue(formData, "amount"),
+    });
+    if (!parsed.success) throw new UserFacingError(firstValidationMessage(parsed.error));
+    const result = await runDealTransaction(async (tx) => {
+      const invoice = await tx.invoice.findUnique({
+        where: { id: parsed.data.invoiceId },
+        select: {
+          id: true, status: true, opportunityId: true, total: true,
+          purchaseOrder: { select: { deposit: { select: { amount: true } } } },
+          pendingPayment: {
+            select: {
+              id: true, kind: true, initialAmount: true, initialDueAt: true,
+              terms: { select: { position: true, amount: true, dueAt: true }, orderBy: { position: "asc" } },
+            },
+          },
+        },
+      });
+      if (!invoice || invoice.status !== "ISSUED") throw new UserFacingError("Hanya invoice terbit yang nominal DP-nya dapat diubah.");
+      if (!invoice.pendingPayment) throw new UserFacingError("Nominal DP hanya dapat diedit sebelum pembayaran awal tercatat.");
+      if (invoice.pendingPayment.kind === "LUNAS") throw new UserFacingError("Nominal Lunas mengikuti seluruh sisa tagihan dan tidak dapat diubah.");
+      const depositAmount = invoice.purchaseOrder.deposit?.amount ?? new Prisma.Decimal(0);
+      const collectibleTotal = invoice.total.sub(depositAmount);
+      if (collectibleTotal.lte(0)) throw new UserFacingError("Deposit sudah menutup seluruh total invoice.");
+      const initialAmount = new Prisma.Decimal(parsed.data.amount);
+      if (initialAmount.lte(0)) throw new UserFacingError("Nominal DP harus lebih dari 0.");
+      if (initialAmount.gte(collectibleTotal)) throw new UserFacingError("Nominal DP harus lebih kecil dari sisa tagihan. Gunakan Ubah jadwal pembayaran untuk melunasi penuh.");
+      const sortedTerms = [...invoice.pendingPayment.terms].sort((left, right) => left.position - right.position);
+      if (!sortedTerms.length) throw new UserFacingError("DP wajib memiliki minimal satu termin.");
+      const delta = initialAmount.sub(invoice.pendingPayment.initialAmount);
+      let adjustedTerms: Array<{ amount: Prisma.Decimal; dueAt: Date | null }>;
+      if (delta.gt(0)) {
+        let excess = delta;
+        adjustedTerms = [...sortedTerms].reverse().map((term) => {
+          if (excess.lte(0)) return { amount: term.amount, dueAt: term.dueAt };
+          const reduce = term.amount.lt(excess) ? term.amount : excess;
+          excess = excess.sub(reduce);
+          return { amount: term.amount.sub(reduce), dueAt: term.dueAt };
+        }).filter((term) => term.amount.gt(0)).reverse();
+      } else if (delta.lt(0)) {
+        const shortage = delta.abs();
+        adjustedTerms = sortedTerms.map((term, index) => (index === sortedTerms.length - 1
+          ? { amount: term.amount.add(shortage), dueAt: term.dueAt }
+          : { amount: term.amount, dueAt: term.dueAt }));
+      } else {
+        adjustedTerms = sortedTerms.map((term) => ({ amount: term.amount, dueAt: term.dueAt }));
+      }
+      const before = paymentScheduleText({ kind: invoice.pendingPayment.kind, initialAmount: invoice.pendingPayment.initialAmount, initialDueAt: invoice.pendingPayment.initialDueAt, terms: sortedTerms });
+      const after = paymentScheduleText({ kind: invoice.pendingPayment.kind, initialAmount, initialDueAt: invoice.pendingPayment.initialDueAt, terms: adjustedTerms });
+      await tx.pendingDealPayment.update({
+        where: { id: invoice.pendingPayment.id },
+        data: { initialValueType: "NOMINAL", initialValue: initialAmount, initialAmount },
+      });
+      await tx.pendingPaymentTerm.deleteMany({ where: { pendingPaymentId: invoice.pendingPayment.id } });
+      await tx.pendingPaymentTerm.createMany({
+        data: adjustedTerms.map((term, position) => ({
+          pendingPaymentId: invoice.pendingPayment!.id,
+          position,
+          valueType: "NOMINAL",
+          value: term.amount,
+          amount: term.amount,
+          dueAt: term.dueAt,
+        })),
+      });
+      await audit(tx, actor, "Invoice", invoice.id, "PAYMENT_SCHEDULE_UPDATED", ["paymentSchedule"], {
+        scope: "pending",
+        initialValueType: "NOMINAL",
+        initialValue: initialAmount.toString(),
+        initialAmount: initialAmount.toString(),
+        initialDueAt: invoice.pendingPayment.initialDueAt,
+        termAmounts: adjustedTerms.map((term) => term.amount.toString()),
+        termDueAt: adjustedTerms.map((term) => term.dueAt),
+      }, [
+        {
+          field: "paymentSchedule",
+          label: auditFieldLabel("paymentSchedule"),
+          from: before,
+          to: after,
+        },
+      ]);
+      return { opportunityId: invoice.opportunityId };
+    });
+
+    revalidatePath("/crm");
+    revalidateInvoiceList();
+    revalidatePath(`/crm/peluang/${result.opportunityId}`);
+    revalidatePath("/keuangan");
+    revalidatePath("/dashboard");
+    return crmActionSuccess();
+  } catch (error) {
+    return crmActionFailure(error);
+  }
+}
+
 function crmActionSuccess(): CrmActionState {
   return { error: null, success: true };
 }
@@ -3619,6 +3929,7 @@ async function paymentProof(formData: FormData, actorId: string, paymentMethodId
 type DealFinalizePayment = {
   paidAt: Date;
   paymentMethodId: string;
+  amount?: Prisma.Decimal;
   reference: string | null;
   note: string | null;
   proof: PaymentProof | null;
@@ -3629,6 +3940,7 @@ async function createSalesOrderFromPendingPayment(formData: FormData) {
   const parsed = payPendingInitialPaymentSchema.safeParse({
     invoiceId: formValue(formData, "invoiceId"),
     paymentMethodId: formValue(formData, "paymentMethodId"),
+    amount: formValue(formData, "amount"),
     paidAt: formValue(formData, "paidAt"),
     reference: formValue(formData, "reference"),
     note: formValue(formData, "note"),
@@ -3640,6 +3952,7 @@ async function createSalesOrderFromPendingPayment(formData: FormData) {
   const payment: DealFinalizePayment = {
     paidAt,
     paymentMethodId: parsed.data.paymentMethodId,
+    amount: parsed.data.amount ? new Prisma.Decimal(parsed.data.amount) : undefined,
     reference: parsed.data.reference ?? null,
     note: parsed.data.note ?? null,
     proof,
@@ -3736,13 +4049,53 @@ async function finalizeDeal(tx: Tx, actor: Actor, invoiceId: string, initialPaym
 
   const deposit = invoice.purchaseOrder.deposit;
   const depositAmount = deposit?.amount ?? new Prisma.Decimal(0);
+  const collectibleTotal = invoice.total.sub(depositAmount);
   const scheduledTotal = invoice.pendingPayment.terms.reduce((sum, term) => sum.add(term.amount), invoice.pendingPayment.initialAmount);
-  if (!scheduledTotal.eq(invoice.total.sub(depositAmount))) throw new UserFacingError("Jadwal pembayaran tidak sama dengan sisa setelah deposit.");
+  if (!scheduledTotal.eq(collectibleTotal)) throw new UserFacingError("Jadwal pembayaran tidak sama dengan sisa setelah deposit.");
   // Deposit tidak lagi dilipat ke pembayaran awal: dicatat terpisah sebagai transaksi `isDeposit` (R7).
-  const initialAmount = invoice.pendingPayment.initialAmount;
-  const outstandingAmount = invoice.total.sub(depositAmount).sub(initialAmount);
-  if (initialAmount.gt(0) && !initialPayment) throw new UserFacingError("Pembayaran awal wajib dicatat.");
-  const payment = initialAmount.gt(0) ? initialPayment : null;
+  const scheduledInitialAmount = invoice.pendingPayment.initialAmount;
+  if (scheduledInitialAmount.gt(0) && !initialPayment) throw new UserFacingError("Pembayaran awal wajib dicatat.");
+  const payment = scheduledInitialAmount.gt(0) ? initialPayment : null;
+  // Admin boleh mencatat penerimaan awal lebih besar dari jadwal DP. Nominal aktual
+  // menggantikan DP terjadwal dan kelebihannya memotong termin dari termin terakhir.
+  const initialAmount = payment ? payment.amount ?? scheduledInitialAmount : new Prisma.Decimal(0);
+  if (payment && initialAmount.lte(0)) throw new UserFacingError("Nominal pembayaran awal harus lebih dari 0.");
+  if (initialAmount.gt(collectibleTotal)) throw new UserFacingError("Nominal pembayaran awal melebihi sisa tagihan invoice.");
+  const paidInFull = collectibleTotal.gt(0) && initialAmount.gte(collectibleTotal);
+  const scheduledDelta = initialAmount.sub(scheduledInitialAmount);
+  let adjustedTerms: typeof invoice.pendingPayment.terms;
+  if (paidInFull) {
+    adjustedTerms = [];
+  } else if (scheduledDelta.gt(0)) {
+    let excess = scheduledDelta;
+    adjustedTerms = [...invoice.pendingPayment.terms]
+      .sort((left, right) => right.position - left.position)
+      .map((term) => {
+        if (excess.lte(0)) return term;
+        const reduce = term.amount.lt(excess) ? term.amount : excess;
+        excess = excess.sub(reduce);
+        return { ...term, amount: term.amount.sub(reduce) };
+      })
+      .filter((term) => term.amount.gt(0))
+      .sort((left, right) => left.position - right.position)
+      .map((term, position) => ({ ...term, position }));
+  } else if (scheduledDelta.lt(0) && invoice.pendingPayment.terms.length) {
+    // Bayar lebih kecil dari DP jadwal: kekurangan ditambahkan ke termin terakhir agar total tetap utuh.
+    const shortage = scheduledDelta.abs();
+    const sorted = [...invoice.pendingPayment.terms].sort((left, right) => left.position - right.position);
+    const lastIndex = sorted.length - 1;
+    adjustedTerms = sorted.map((term, index) => (index === lastIndex ? { ...term, amount: term.amount.add(shortage) } : term));
+  } else {
+    adjustedTerms = [...invoice.pendingPayment.terms].sort((left, right) => left.position - right.position);
+  }
+  const outstandingAmount = collectibleTotal.sub(initialAmount);
+  const paymentKind = paidInFull ? "LUNAS" : invoice.pendingPayment.kind;
+  const initialValueType = paidInFull ? "PERCENTAGE" : invoice.pendingPayment.initialValueType;
+  const initialValue = paidInFull
+    ? new Prisma.Decimal(100)
+    : initialValueType === "PERCENTAGE"
+      ? (collectibleTotal.gt(0) ? initialAmount.div(collectibleTotal).mul(100).toDecimalPlaces(2) : new Prisma.Decimal(0))
+      : initialAmount;
   const paidAt = payment?.paidAt ?? new Date();
 
   const opportunityUpdated = await tx.opportunity.updateMany({
@@ -3783,16 +4136,16 @@ async function finalizeDeal(tx: Tx, actor: Actor, invoiceId: string, initialPaym
       productCosts: { create: productCostSeeds(invoice.items, invoice.purchaseOrder.productName) },
       payment: {
         create: {
-          kind: invoice.pendingPayment.kind,
+          kind: paymentKind,
           paidAt,
-          initialValueType: invoice.pendingPayment.initialValueType,
-          initialValue: invoice.pendingPayment.initialValue,
+          initialValueType,
+          initialValue,
           initialAmount,
           // Salinan deadline pembayaran awal (boleh null = tanpa deadline di jadwal).
           initialDueAt: invoice.pendingPayment.initialDueAt,
           outstandingAmount,
           createdById: actor.id,
-          terms: { create: invoice.pendingPayment.terms.map(({ position, valueType, value, amount, dueAt }) => ({ position, valueType, value, amount, dueAt })) },
+          terms: { create: adjustedTerms.map(({ position, valueType, value, amount, dueAt }) => ({ position, valueType, value, amount, dueAt })) },
         },
       },
     },
@@ -3841,7 +4194,7 @@ async function finalizeDeal(tx: Tx, actor: Actor, invoiceId: string, initialPaym
     opportunityId: invoice.opportunityId,
     purchaseOrderId: invoice.purchaseOrderId,
     invoiceId: invoice.id,
-    paymentKind: invoice.pendingPayment.kind,
+    paymentKind,
   });
   if (depositTransactionId) {
     await audit(tx, actor, "PaymentTransaction", depositTransactionId, "PAYMENT_RECORDED", ["amount", "paidAt", "paymentMethodId", "reference", "note"], {
@@ -3869,7 +4222,7 @@ async function finalizeDeal(tx: Tx, actor: Actor, invoiceId: string, initialPaym
       purchaseOrderNo: invoice.purchaseOrder.purchaseOrderNo,
       salesOrderId: created.id,
       salesOrderNo: created.salesOrderNo,
-      paymentKind: invoice.pendingPayment.kind,
+      paymentKind,
     },
     sourceAuditEventId: salesOrderAudit.id,
   });

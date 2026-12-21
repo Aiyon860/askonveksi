@@ -42,7 +42,7 @@ export function InvoiceDeliveryActions({ invoiceId, invoiceNo, compact = false, 
 
   const buttonClass = compact ? undefined : "w-full sm:w-auto";
   return (
-    <div className={cn("flex items-center gap-2", !compact && "flex-col sm:flex-row")} onClick={(event) => event.stopPropagation()}>
+    <div className={cn("flex items-center gap-2", compact ? "shrink-0" : "min-w-0 flex-wrap flex-col sm:flex-row")} onClick={(event) => event.stopPropagation()}>
       <form action={sendInvoiceWhatsAppAction} className={buttonClass}>
         <input type="hidden" name="invoiceId" value={invoiceId} />
         <SubmitButton size={compact ? "icon" : "default"} variant={compact ? "ghost" : "outline"} pendingLabel={compact ? "" : "Menjadwalkan..."} aria-label={`Kirim ulang ${invoiceNo} melalui WhatsApp`} title="Kirim ulang melalui WhatsApp" className={buttonClass}>

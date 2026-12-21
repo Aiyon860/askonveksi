@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useOptimistic, useState, useTransition } from "react";
+import { useActionState, useEffect, useOptimistic, useState, useTransition } from "react";
 import { DndContext, DragOverlay, KeyboardSensor, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
-import { CalendarClock, ChevronLeft, ChevronRight, Clock, FilePlus2, NotebookText, Star } from "lucide-react";
+import { CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, Clock, FilePlus2, NotebookText, Star, XCircle } from "lucide-react";
 import type { AppRole, OpportunityStage } from "@prisma/client";
 
-import { moveOpportunityStageOptimisticAction, setOpportunityPinAction } from "@/app/actions/crm";
+import { moveOpportunityStageOptimisticAction, payPendingInitialPaymentAction, setOpportunityPinAction } from "@/app/actions/crm";
+import { invoiceDetailAction } from "@/app/actions/crm-details";
+import { FilePicker } from "@/components/file-picker";
 import { STAGE_ICON, STAGE_SURFACE_CLASS, STAGE_TEXT_CLASS } from "@/components/crm/stage-theme";
 import { InvoiceStatusBadge, PurchaseOrderStatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -17,6 +19,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
@@ -24,7 +27,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { CRM_OPERATOR_ROLES, DEAL_ROLES, hasRole } from "@/lib/auth/permissions";
 import { canOpenOpportunityDetail, canPinOpportunity, PIPELINE_STAGES, STAGE_LABEL } from "@/lib/crm/constants";
 import type { PipelineOpportunity } from "@/lib/crm/data";
-import { formatDate } from "@/lib/crm/format";
+import { formatDate, formatInvoiceCurrency } from "@/lib/crm/format";
 import { cn } from "@/lib/utils";
 
 type PendingMove = { opportunity: PipelineOpportunity; stage: OpportunityStage };
@@ -361,30 +364,21 @@ export function PipelineBoard({ opportunities, actorRole }: { opportunities: Pip
                   <AlertTitle>Deal memerlukan Owner atau Admin</AlertTitle>
                   <AlertDescription>Sales dapat menyiapkan PO dan invoice. Owner atau Admin mencatat pembayaran dan memindahkan peluang ke Deal.</AlertDescription>
                 </Alert>
-              ) : pendingMove.opportunity.stage !== "NEGOSIASI" || pendingMove.opportunity.purchaseOrder?.status !== "AGREED" || pendingMove.opportunity.invoice?.status !== "ISSUED" || pendingMove.opportunity.invoice.purchaseOrderId !== pendingMove.opportunity.purchaseOrder.id ? (
-                <div className="flex flex-col gap-4">
-                  <Alert variant="destructive">
-                    <AlertTitle>Belum dapat dipindahkan ke Deal</AlertTitle>
-                    <AlertDescription>Lengkapi PO Disepakati dan invoice Terbit yang saling terhubung terlebih dahulu.</AlertDescription>
-                  </Alert>
-                  <Button render={<Link href={`/crm/peluang/${pendingMove.opportunity.id}`} />} nativeButton={false}>Buka detail peluang</Button>
-                </div>
-              ) : !pendingMove.opportunity.invoice.pendingPayment ? (
-                <div className="flex flex-col gap-4">
-                  <Alert variant="destructive">
-                    <AlertTitle>Jadwal pembayaran belum tersedia</AlertTitle>
-                    <AlertDescription>Invoice ini terbit tanpa jadwal pembayaran. Jadwal DP/Lunas disimpan bersama draft invoice sebelum diterbitkan.</AlertDescription>
-                  </Alert>
-                  <Button render={<Link href={`/crm/peluang/${pendingMove.opportunity.id}`} />} nativeButton={false}>Buka detail peluang</Button>
-                </div>
               ) : (
-                <div className="flex flex-col gap-4">
-                  <Alert variant="success">
-                    <AlertTitle>Jadwal pembayaran sudah tersimpan</AlertTitle>
-                    <AlertDescription>Catat pembayaran awal dari Detail Invoice untuk membentuk Sales Order dan Work Order. Peluang otomatis berstatus Deal setelah pembayaran awal tercatat.</AlertDescription>
-                  </Alert>
-                  <Button render={<Link href={`/crm/peluang/${pendingMove.opportunity.id}?tab=invoice`} />} nativeButton={false}>Buka tab Invoice</Button>
-                </div>
+                <DealMovePanel
+                  opportunity={pendingMove.opportunity}
+                  onClose={() => {
+                    setPendingMove(null);
+                    setPreviewMove(null);
+                  }}
+                  onMoved={() => {
+                    const moved = pendingMove.opportunity;
+                    setPendingMove(null);
+                    setPreviewMove(null);
+                    toast.add({ title: "Status diperbarui", description: `${moved.opportunityNo} dipindahkan ke ${STAGE_LABEL.DEAL}. Pembayaran awal tercatat dan Sales Order terbentuk.`, type: "success" });
+                    router.refresh();
+                  }}
+                />
               )
             ) : (
               <form onSubmit={confirmMove}>
@@ -425,6 +419,144 @@ export function PipelineBoard({ opportunities, actorRole }: { opportunities: Pip
       </Dialog>
     </>
   );
+}
+
+type InvoiceDetail = Awaited<ReturnType<typeof invoiceDetailAction>>;
+
+function DealMovePanel({ opportunity, onClose, onMoved }: { opportunity: PipelineOpportunity; onClose: () => void; onMoved: () => void }) {
+  const invoiceId = opportunity.invoice?.id;
+  const [detail, setDetail] = useState<InvoiceDetail>();
+  const [loadError, setLoadError] = useState(false);
+
+  useEffect(() => {
+    if (!invoiceId) return;
+    let cancelled = false;
+    invoiceDetailAction(invoiceId)
+      .then((result) => { if (!cancelled) setDetail(result); })
+      .catch(() => { if (!cancelled) setLoadError(true); });
+    return () => { cancelled = true; };
+  }, [invoiceId]);
+
+  const purchaseOrder = opportunity.purchaseOrder;
+  const invoice = opportunity.invoice;
+  const requirements = [
+    { key: "stage", label: "Peluang masih di Negosiasi", ok: opportunity.stage === "NEGOSIASI" },
+    { key: "po", label: "PO sudah Disepakati", ok: purchaseOrder?.status === "AGREED" },
+    { key: "invoice", label: "Invoice sudah Terbit dan terhubung ke PO", ok: Boolean(invoice && invoice.status === "ISSUED" && purchaseOrder && invoice.purchaseOrderId === purchaseOrder.id) },
+    { key: "schedule", label: "Jadwal pembayaran (DP/Lunas) sudah tersimpan", ok: Boolean(invoice?.pendingPayment) },
+    { key: "garment", label: "Jenis pakaian PO sudah ditentukan", ok: Boolean(purchaseOrder?.garmentType) },
+    { key: "deadline", label: "Deadline produksi PO sudah ditentukan", ok: Boolean(purchaseOrder?.deadline) },
+  ];
+  const missing = requirements.filter((requirement) => !requirement.ok);
+
+  if (missing.length) {
+    const needsPo = missing.some((item) => item.key === "stage" || item.key === "po" || item.key === "garment" || item.key === "deadline");
+    return <div className="flex flex-col gap-4">
+      <Alert variant="destructive">
+        <AlertTitle>Belum dapat dipindahkan ke Deal</AlertTitle>
+        <AlertDescription>Lengkapi data berikut untuk membuat Sales Order:</AlertDescription>
+      </Alert>
+      <ul className="flex flex-col gap-2 text-sm" aria-label="Kelengkapan data Sales Order">
+        {requirements.map((requirement) => (
+          <li key={requirement.key} className="flex items-start gap-2">
+            {requirement.ok
+              ? <CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />
+              : <XCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />}
+            <span className={requirement.ok ? "text-muted-foreground" : "font-medium"}>{requirement.label}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-wrap gap-2">
+        <Button render={<Link href={`/crm/peluang/${opportunity.id}?tab=${needsPo ? "po" : "invoice"}`} />} nativeButton={false}>Buka detail peluang</Button>
+        <Button type="button" variant="outline" onClick={onClose}>Tutup</Button>
+      </div>
+    </div>;
+  }
+
+  if (loadError || detail === null) {
+    return <div className="flex flex-col gap-4">
+      <Alert variant="destructive">
+        <AlertTitle>Detail invoice tidak dapat dimuat</AlertTitle>
+        <AlertDescription>Muat ulang halaman lalu coba geser lagi ke Deal.</AlertDescription>
+      </Alert>
+      <div className="flex flex-wrap gap-2">
+        <Button render={<Link href={`/crm/peluang/${opportunity.id}?tab=invoice`} />} nativeButton={false}>Buka tab Invoice</Button>
+        <Button type="button" variant="outline" onClick={onClose}>Tutup</Button>
+      </div>
+    </div>;
+  }
+
+  if (!detail) {
+    return <div className="flex items-center justify-center gap-2 py-8 text-sm" role="status"><Spinner /> Memuat data pembayaran awal...</div>;
+  }
+
+  if (!detail.pendingPayment) {
+    return <div className="flex flex-col gap-4">
+      <Alert variant="destructive">
+        <AlertTitle>Jadwal pembayaran belum tersedia</AlertTitle>
+        <AlertDescription>Invoice ini terbit tanpa jadwal pembayaran. Jadwal DP/Lunas disimpan bersama draft invoice sebelum diterbitkan.</AlertDescription>
+      </Alert>
+      <Button render={<Link href={`/crm/peluang/${opportunity.id}?tab=invoice`} />} nativeButton={false}>Buka tab Invoice</Button>
+    </div>;
+  }
+
+  if (!detail.canRecordPayment) {
+    return <Alert>
+      <AlertTitle>Deal memerlukan Owner atau Admin</AlertTitle>
+      <AlertDescription>Pembayaran awal hanya dapat dicatat oleh Owner atau Admin.</AlertDescription>
+    </Alert>;
+  }
+
+  const label = detail.pendingPayment.kind === "LUNAS" ? "Lunas" : detail.pendingPayment.kind === "DEPOSIT" ? "Deposit" : "DP";
+  return <div className="flex flex-col gap-4">
+    <Alert variant="success">
+      <AlertTitle>Data Sales Order sudah lengkap</AlertTitle>
+      <AlertDescription>Catat pembayaran awal {label} di sini. Peluang otomatis pindah ke Deal dan Sales Order serta Work Order langsung terbentuk.</AlertDescription>
+    </Alert>
+    <dl className="grid gap-2 rounded-lg border bg-muted/30 p-3 text-sm sm:grid-cols-3">
+      <div><dt className="text-xs text-muted-foreground">Pembayaran awal</dt><dd className="mt-1 font-semibold tabular-nums">{formatInvoiceCurrency(detail.pendingPayment.initialAmount)}</dd></div>
+      <div><dt className="text-xs text-muted-foreground">Jenis</dt><dd className="mt-1 font-medium">{label}</dd></div>
+      <div><dt className="text-xs text-muted-foreground">Deadline</dt><dd className="mt-1">{detail.pendingPayment.initialDueAt ? formatDate(detail.pendingPayment.initialDueAt) : "Belum diatur"}</dd></div>
+    </dl>
+    <DealInitialPaymentForm invoiceId={detail.id} label={label} methods={detail.paymentMethods} onMoved={onMoved} onClose={onClose} />
+  </div>;
+}
+
+function DealInitialPaymentForm({ invoiceId, label, methods, onMoved, onClose }: { invoiceId: string; label: string; methods: Array<{ id: string; name: string }>; onMoved: () => void; onClose: () => void }) {
+  const [state, formAction, pending] = useActionState(payPendingInitialPaymentAction, { error: null, success: false });
+  useEffect(() => { if (state.success) onMoved(); }, [onMoved, state.success]);
+  return <form action={formAction} className="flex flex-col gap-3 border-t pt-3">
+    <input type="hidden" name="invoiceId" value={invoiceId} />
+    <div className="grid gap-3 sm:grid-cols-2">
+      <Field>
+        <FieldLabel htmlFor="deal-payment-method" required>Metode pembayaran</FieldLabel>
+        <NativeSelect id="deal-payment-method" name="paymentMethodId" required defaultValue="" className="w-full">
+          <NativeSelectOption value="" disabled>Pilih metode pembayaran</NativeSelectOption>
+          {methods.map((method) => <NativeSelectOption key={method.id} value={method.id}>{method.name}</NativeSelectOption>)}
+        </NativeSelect>
+      </Field>
+      <Field>
+        <FieldLabel htmlFor="deal-paid-at">Tanggal bayar</FieldLabel>
+        <Input id="deal-paid-at" name="paidAt" type="datetime-local" max={jakartaMaxDateTimeLocal()} />
+      </Field>
+    </div>
+    <Field>
+      <FieldLabel>Bukti pembayaran</FieldLabel>
+      <FilePicker suppliedId="deal-payment-proof" />
+      <p className="text-xs text-muted-foreground">Wajib untuk QRIS atau Bank.</p>
+    </Field>
+    {state.error ? <Alert variant="destructive"><AlertTitle>Pembayaran belum tercatat</AlertTitle><AlertDescription>{state.error}</AlertDescription></Alert> : null}
+    <div className="flex flex-wrap gap-2">
+      <Button type="submit" disabled={pending}>{pending ? <Spinner data-icon="inline-start" /> : null}{pending ? "Mencatat..." : `Catat pembayaran ${label} & jadikan Deal`}</Button>
+      <Button type="button" variant="outline" onClick={onClose} disabled={pending}>Batal</Button>
+    </div>
+  </form>;
+}
+
+function jakartaMaxDateTimeLocal() {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(new Date());
+  const value = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${value("year")}-${value("month")}-${value("day")}T${value("hour")}:${value("minute")}`;
 }
 
 function PipelineStageColumn({

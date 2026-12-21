@@ -91,9 +91,9 @@ test("PDF invoice mengikuti template: tanpa blok rekening, dengan gambar tanda t
   assert.match(pdf, /assets\.signature/);
   assert.match(pdf, /scaleToFit\(assets\.signatureMaxWidth \?\? SIGNATURE_BOX\.width, assets\.signatureMaxHeight \?\? SIGNATURE_BOX\.height\)/, "ukuran tanda tangan mengikuti pengaturan");
   assert.match(pdf, /const signDateY = y - 27\.65;/);
-  // "Tagihan Untuk" wajib menampilkan nama customer, bukan nama perusahaan.
-  assert.match(pdf, /const customerName = invoice\.snapshotCustomerName \?\? invoice\.snapshotCompanyName;/);
-  assert.doesNotMatch(pdf, /const customerName = invoice\.snapshotCompanyName \?\? invoice\.snapshotCustomerName;/);
+  // "Tagihan Untuk" wajib menampilkan nama customer saja, tanpa nama perusahaan.
+  assert.match(pdf, /const customerName = invoice\.snapshotCustomerName \?\? "-";/);
+  assert.doesNotMatch(pdf, /snapshotCompanyName/);
 });
 
 test("PDF kwitansi menampilkan gambar tanda tangan dari snapshot invoice", () => {
