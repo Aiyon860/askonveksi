@@ -21,6 +21,7 @@ import {
   purchaseOrderDraftSchema,
   invoiceScheduleSchema,
   paymentDeadlineUpdateSchema,
+  paymentScheduleUpdateSchema,
   editPaymentTransactionSchema,
   payInvoicePaymentTermSchema,
   payPaymentTermSchema,
@@ -2118,8 +2119,8 @@ test("deposit PO: kolom tabel, tombol Isi Deposit, dan alur Upload Desain lalu K
   assert.match(actionSource, /const collectibleTotal = invoiceTotal\.sub\(depositAmount\)/);
   assert.match(actionSource, /Jadwal pembayaran tidak sama dengan sisa setelah deposit/);
   // R7: deposit tidak lagi dilipat ke pembayaran awal — dicatat terpisah sebagai transaksi isDeposit.
-  assert.match(actionSource, /const initialAmount = invoice\.pendingPayment\.initialAmount;/);
-  assert.match(actionSource, /const outstandingAmount = invoice\.total\.sub\(depositAmount\)\.sub\(initialAmount\)/);
+  assert.match(actionSource, /const scheduledInitialAmount = invoice\.pendingPayment\.initialAmount;/);
+  assert.match(actionSource, /const outstandingAmount = collectibleTotal\.sub\(initialAmount\);/);
   assert.match(actionSource, /isDeposit: true/);
   assert.doesNotMatch(actionSource, /initialAmount\.add\(depositAmount\)/);
   assert.match(invoiceFormSource, /const collectibleAmount = Math\.max\(0, previewTotal - depositAmountNumber\)/);
@@ -2209,8 +2210,8 @@ test("R7: DP Rp 0 auto-finalize saat Terbitkan, deposit jadi transaksi terpisah,
   assert.match(actionSource, /type DealFinalizePayment = \{[\s\S]{0,200}paidAt: Date;[\s\S]{0,200}proof: PaymentProof \| null;\s*\};/);
   assert.match(actionSource, /\(tx\) => finalizeDeal\(tx, actor, parsed\.data\.invoiceId, payment\)/);
   // Guard: pembayaran awal > 0 wajib disertakan; DP Rp 0 lolos tanpa payment.
-  assert.match(actionSource, /if \(initialAmount\.gt\(0\) && !initialPayment\) throw new UserFacingError\("Pembayaran awal wajib dicatat\."\)/);
-  assert.match(actionSource, /const payment = initialAmount\.gt\(0\) \? initialPayment : null;/);
+  assert.match(actionSource, /if \(scheduledInitialAmount\.gt\(0\) && !initialPayment\) throw new UserFacingError\("Pembayaran awal wajib dicatat\."\)/);
+  assert.match(actionSource, /const payment = scheduledInitialAmount\.gt\(0\) \? initialPayment : null;/);
   // Deposit PO dicatat terpisah sebagai transaksi isDeposit (tanpa bukti unggahan).
   assert.match(actionSource, /await tx\.paymentTransaction\.create\(\{\s*data: \{\s*paymentId,\s*isDeposit: true,/);
   assert.match(actionSource, /paymentKind: "DEPOSIT"/);
@@ -2541,11 +2542,15 @@ test("Deadline termin opsional, aman-null setelah terbit, dan bisa diubah lewat 
   assert.match(detailSource, /issued \? `Menunggu \$\{label\}` : "Jadwal tersimpan"/);
   assert.match(detailSource, /initialDueAt=\{detail\.salesOrder\.initialDueAt\}/);
   assert.match(detailSource, /payment\.initialDueAt \? formatDate\(payment\.initialDueAt\) : "Belum diatur"/);
-  // Dialog di-unmount saat ditutup agar state form reset; nominal tidak bisa diubah dari sini.
-  assert.match(detailSource, /Ubah deadline pembayaran/);
-  assert.match(detailSource, /\{open \? <DeadlineEditDialog/);
+  // Dialog revisi jadwal di-unmount saat ditutup agar state form reset; nominal DP & termin dapat diubah.
+  assert.match(detailSource, /Ubah jadwal pembayaran/);
+  assert.match(detailSource, /\{open \? <ScheduleEditDialog/);
   assert.match(detailSource, /if \(state\.success\) \{ onClose\(\); void onSaved\(\); \}/);
-  assert.match(detailSource, /Hanya tanggal yang diubah; nominal jadwal tetap\. Kosongkan tanggal untuk tanpa batas\./);
+  assert.match(detailSource, /Pembayaran termin yang sudah tercatat nominalnya terkunci/);
+  assert.match(actionSource, /export async function updateInvoicePaymentScheduleAction/);
+  assert.match(validationSource, /export const paymentScheduleUpdateSchema = z\.object\(\{/);
+  assert.equal(paymentScheduleUpdateSchema.safeParse({ invoiceId: "cm123456789013", initialValueType: "PERCENTAGE", initialValue: "50", initialDueAt: "", termAmount: ["5000000"], termDueAt: [""] }).success, true);
+  assert.equal(paymentScheduleUpdateSchema.safeParse({ invoiceId: "cm123456789013", initialValueType: "PERCENTAGE", initialValue: "abc", initialDueAt: "", termAmount: [], termDueAt: [] }).success, false);
 });
 
 test("Migrasi deadline fleksibel: kolom nullable, salinan initialDueAt, backfill Lunas", async () => {

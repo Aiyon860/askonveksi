@@ -81,7 +81,23 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         orderBy: { position: "asc" },
       },
       addons: { select: { label: true, description: true, unitAmount: true, qty: true }, orderBy: { position: "asc" } },
-      salesOrder: { select: { payment: { select: { transactions: { select: { amount: true, status: true } } } } } },
+      pendingPayment: {
+        select: {
+          kind: true, initialValueType: true, initialValue: true, initialAmount: true,
+          terms: { select: { amount: true } },
+        },
+      },
+      salesOrder: {
+        select: {
+          payment: {
+            select: {
+              kind: true, initialValueType: true, initialValue: true, initialAmount: true,
+              transactions: { select: { amount: true, status: true } },
+              terms: { select: { amount: true } },
+            },
+          },
+        },
+      },
     },
   });
   if (!invoice) return new Response("Invoice tidak ditemukan.", { status: 404 });

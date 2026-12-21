@@ -2184,7 +2184,7 @@ export async function getInvoiceDetail(invoiceId: string) {
       purchaseOrderId: true,
       opportunity: { select: { id: true, opportunityNo: true, customer: { select: { name: true } } } },
       purchaseOrder: { select: { purchaseOrderNo: true, deadline: true, deposit: { select: { amount: true, paidAt: true, reference: true, note: true, proofFileName: true, proofMimeType: true, paymentMethod: { select: { name: true } } } } } },
-      pendingPayment: { select: { kind: true, initialAmount: true, initialDueAt: true, terms: { select: { id: true, position: true, amount: true, dueAt: true }, orderBy: { position: "asc" } } } },
+      pendingPayment: { select: { kind: true, initialValueType: true, initialValue: true, initialAmount: true, initialDueAt: true, terms: { select: { id: true, position: true, amount: true, dueAt: true }, orderBy: { position: "asc" } } } },
       items: { select: { id: true, productName: true, size: true, description: true, quantity: true, unitPrice: true, discountType: true, discountPercent: true, discountAmount: true, subtotal: true, total: true, addons: { select: { label: true, description: true, unitAmount: true, qty: true }, orderBy: { position: "asc" } } }, orderBy: { position: "asc" } },
       addons: { select: { label: true, description: true, unitAmount: true, qty: true }, orderBy: { position: "asc" } },
       salesOrder: {
@@ -2194,6 +2194,8 @@ export async function getInvoiceDetail(invoiceId: string) {
           payment: {
             select: {
               kind: true,
+              initialValueType: true,
+              initialValue: true,
               initialAmount: true,
               initialDueAt: true,
               outstandingAmount: true,
@@ -2258,13 +2260,15 @@ export async function getInvoiceDetail(invoiceId: string) {
       id: invoice.salesOrder.id,
       status: invoice.salesOrder.status,
       kind: invoice.salesOrder.payment.kind,
+      initialValueType: invoice.salesOrder.payment.initialValueType,
+      initialValue: invoice.salesOrder.payment.initialValue.toString(),
       initialAmount: invoice.salesOrder.payment.initialAmount.toString(),
       initialDueAt: invoice.salesOrder.payment.initialDueAt,
       outstandingAmount: invoice.salesOrder.payment.outstandingAmount.toString(),
       initialTransaction: invoice.salesOrder.payment.transactions[0] ? { ...invoice.salesOrder.payment.transactions[0], amount: invoice.salesOrder.payment.transactions[0].amount.toString() } : null,
       terms: invoice.salesOrder.payment.terms.map(({ transactions, amount, ...term }) => ({ ...term, amount: amount.toString(), transaction: transactions[0] ? { ...transactions[0], amount: transactions[0].amount.toString() } : null })),
     } : null,
-    pendingPayment: invoice.pendingPayment ? { ...invoice.pendingPayment, initialAmount: invoice.pendingPayment.initialAmount.toString(), terms: invoice.pendingPayment.terms.map((term) => ({ ...term, amount: term.amount.toString() })) } : null,
+    pendingPayment: invoice.pendingPayment ? { ...invoice.pendingPayment, initialValue: invoice.pendingPayment.initialValue.toString(), initialAmount: invoice.pendingPayment.initialAmount.toString(), terms: invoice.pendingPayment.terms.map((term) => ({ ...term, amount: term.amount.toString() })) } : null,
   } : null;
 }
 

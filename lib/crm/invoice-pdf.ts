@@ -55,7 +55,23 @@ type PdfInvoice = {
   }>;
   /** Add On level invoice untuk dokumen baru. */
   addons?: Array<{ label: string; description?: string | null; unitAmount: { toString(): string }; qty?: number }>;
-  salesOrder: { payment: { kind?: string; transactions: Array<{ amount: { toString(): string }; status: string }> } | null } | null;
+  pendingPayment?: {
+    kind: string;
+    initialValueType?: string | null;
+    initialValue?: { toString(): string } | null;
+    initialAmount?: { toString(): string } | null;
+    terms?: Array<{ amount: { toString(): string } }>;
+  } | null;
+  salesOrder: {
+    payment: {
+      kind?: string;
+      initialValueType?: string | null;
+      initialValue?: { toString(): string } | null;
+      initialAmount?: { toString(): string } | null;
+      transactions: Array<{ amount: { toString(): string }; status: string }>;
+      terms?: Array<{ amount: { toString(): string } }>;
+    } | null;
+  } | null;
 };
 
 /* ------------------------------------------------------------------------- *
@@ -165,6 +181,11 @@ function templateNumber(value: number | string) {
 
 function templateMoney(value: number | string) {
   return `Rp ${templateNumber(value)}`;
+}
+
+/** Persentase DP gaya Indonesia: 50 atau 52,5 (maks. dua desimal, tanpa nol berlebih). */
+function percentNumber(value: number) {
+  return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(Number.isFinite(value) ? value : 0);
 }
 
 function slashDate(value: Date | null) {
@@ -612,13 +633,6 @@ export async function createInvoicePdf(invoice: PdfInvoice, assets: InvoiceAsset
   const listFlow = makeFlow(pageTop);
   const listHeadingBaseline = listFlow.line(9, 0);
   const summaryFlow = makeFlow(pageTop);
-  const summaryBaselines = [
-    summaryFlow.line(9, 4.05),
-    summaryFlow.line(9, 4.75),
-    summaryFlow.line(9, 4.75),
-    summaryFlow.line(9, 4.8),
-    summaryFlow.line(9, 5),
-  ];
 
   const settingPoints = assets.settingPoints ?? [];
   // Rekening tujuan mengikuti invoice (bukan master yang bisa berubah), jadi disuntikkan
@@ -628,12 +642,25 @@ export async function createInvoicePdf(invoice: PdfInvoice, assets: InvoiceAsset
     : [];
   const keteranganPoints = [...bankPoint, ...settingPoints.filter((point) => point.section === "KETERANGAN")];
   const syaratPoints = settingPoints.filter((point) => point.section === "SYARAT_KETENTUAN");
+  // Jadwal DP tampil sebelum pembayaran tercatat (pendingPayment) maupun sesudah (salesOrder.payment).
+  const schedule = invoice.salesOrder?.payment ?? invoice.pendingPayment ?? null;
+  const scheduledInitialAmount = schedule?.initialAmount ? Number(schedule.initialAmount.toString()) : 0;
+  const showDp = schedule?.kind === "DP" && scheduledInitialAmount > 0;
+  const dpPercent = schedule?.initialValueType === "PERCENTAGE" ? Number(schedule?.initialValue?.toString() ?? 0) : null;
+  const dpLabel = showDp ? (dpPercent !== null ? `DP (${percentNumber(dpPercent)}%)` : "DP") : null;
+  const remainingAfterDp = showDp
+    ? (schedule?.terms ?? []).reduce((sum, term) => sum + Number(term.amount.toString()), 0)
+    : null;
   const summaryRows: Array<{ label: string; value: string }> = [
     { label: "Subtotal", value: templateMoney(invoice.subtotal.toString()) },
     { label: "Pajak", value: templateMoney(invoice.taxAmount.toString()) },
     { label: "Total", value: templateMoney(invoice.total.toString()) },
+    ...(showDp && dpLabel ? [{ label: dpLabel, value: templateMoney(scheduledInitialAmount) }] : []),
+    ...(remainingAfterDp !== null ? [{ label: "Sisa setelah DP", value: templateMoney(remainingAfterDp) }] : []),
     { label: "Lunas", value: totalPaid > 0 ? `Rp (${templateNumber(totalPaid)})` : templateMoney(0) },
   ];
+  const summaryBaselines = summaryRows.map((_, index) => summaryFlow.line(9, index === 0 ? 4.05 : 4.75));
+  const amountDueBaseline = summaryFlow.line(9, 5);
   // Label rata kanan tepat di kiri kolom nilai, jadi lebar nilai diukur dulu.
   const valueWidth = Math.max(
     ...summaryRows.map((row) => bold.widthOfTextAtSize(row.value, FONT)),
@@ -645,10 +672,10 @@ export async function createInvoicePdf(invoice: PdfInvoice, assets: InvoiceAsset
     page.drawText(safeText(row.label), { x: labelsRight - bold.widthOfTextAtSize(row.label, FONT), y, size: FONT, font: bold, color: COLOR.body });
     rightText(row.value, VALUES_RIGHT, FONT, bold, COLOR.body);
   });
-  // Garis di atas baris total: hitam 367 px, 1 px, rata kanan blok nilai.
-  y = summaryBaselines[3] - 17;
+  // Garis di atas "Jumlah Tertagih": hitam 367 px, 1 px, rata kanan blok nilai.
+  y = summaryBaselines[summaryRows.length - 1] - 17;
   page.drawLine({ start: { x: VALUES_RIGHT - TOTAL_RULE_WIDTH, y }, end: { x: VALUES_RIGHT, y }, thickness: 0.75, color: COLOR.black });
-  y = summaryBaselines[4];
+  y = amountDueBaseline;
   page.drawText("Jumlah Tertagih:", { x: labelsRight - bold.widthOfTextAtSize("Jumlah Tertagih:", FONT), y, size: FONT, font: bold, color: COLOR.body });
   rightText(templateMoney(amountDue), VALUES_RIGHT, FONT, bold, COLOR.body);
 

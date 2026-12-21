@@ -467,9 +467,29 @@ export const paymentDeadlineUpdateSchema = z.object({
 export const payPendingInitialPaymentSchema = z.object({
   invoiceId: entityIdSchema,
   paymentMethodId: entityIdSchema,
+  amount: moneyValueSchema.optional(),
   paidAt: optionalText(32),
   reference: optionalText(120),
   note: optionalText(1000),
+});
+
+/** Edit nominal DP langsung dari kartu jadwal pembayaran (termin disesuaikan otomatis di action). */
+export const invoiceInitialAmountUpdateSchema = z.object({
+  invoiceId: entityIdSchema,
+  amount: moneyValueSchema,
+});
+
+/**
+ * Revisi nominal dan deadline jadwal pembayaran setelah invoice terbit.
+ * Nominal DP/pembayaran awal boleh persen atau rupiah; total termin divalidasi di action.
+ */
+export const paymentScheduleUpdateSchema = z.object({
+  invoiceId: entityIdSchema,
+  initialValueType: z.enum(["NOMINAL", "PERCENTAGE"]),
+  initialValue: moneyValueSchema,
+  initialDueAt: optionalDateText,
+  termAmount: z.array(moneyValueSchema).max(12),
+  termDueAt: z.array(optionalDateText).max(12),
 });
 
 export const purchaseOrderDepositSchema = z.object({

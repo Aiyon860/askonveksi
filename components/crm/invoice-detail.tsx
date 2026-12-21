@@ -1,10 +1,11 @@
 "use client";
 
+import { Check, Pencil, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useCallback, useEffect, useState, useTransition } from "react";
 
-import { editInvoicePaymentTransactionAction, payInvoicePaymentTermAction, payPendingInitialPaymentAction, updateInvoicePaymentDeadlinesAction, voidInvoicePaymentTransactionAction } from "@/app/actions/crm";
+import { editInvoicePaymentTransactionAction, payInvoicePaymentTermAction, payPendingInitialPaymentAction, updateInvoiceInitialAmountAction, updateInvoicePaymentScheduleAction, voidInvoicePaymentTransactionAction } from "@/app/actions/crm";
 import { invoiceDetailAction } from "@/app/actions/crm-details";
 import { DocumentDetailTrigger } from "@/components/crm/document-detail-trigger";
 import { FilePicker } from "@/components/file-picker";
@@ -73,11 +74,11 @@ export function InvoiceDetail({ id, children, triggerClassName, triggerVariant }
   return <>
     <DocumentDetailTrigger className={triggerClassName} onActivate={showDetail} variant={triggerVariant}>{children}</DocumentDetailTrigger>
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-5xl">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] min-w-0 overflow-x-hidden overflow-y-auto sm:max-w-5xl [&>*]:min-w-0">
         <DialogHeader><DialogTitle>Detail invoice</DialogTitle><DialogDescription>Nilai tagihan, jadwal pembayaran, dan status pelunasan.</DialogDescription></DialogHeader>
         {!detail && !error ? <div className="flex items-center justify-center gap-2 py-12" role="status"><Spinner /> Memuat detail...</div> : null}
         {error || detail === null ? <p className="py-8 text-center text-sm text-muted-foreground">Detail invoice tidak dapat dimuat.</p> : null}
-        {detail ? <div className="flex flex-col gap-5">
+        {detail ? <div className="flex min-w-0 flex-col gap-5">
           <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <Info label="No. Invoice" value={detail.invoiceNo} mono /><Info label="No. PO" value={detail.purchaseOrder.purchaseOrderNo} mono />
             <div><dt className="text-xs text-muted-foreground">Status</dt><dd className="mt-1"><InvoiceStatusBadge status={detail.status} /></dd></div>
@@ -117,12 +118,12 @@ export function InvoiceDetail({ id, children, triggerClassName, triggerVariant }
             </TableBody>
           </Table>
           <dl className="ml-auto grid w-full gap-2 sm:max-w-xs"><Total label="Subtotal" value={formatInvoiceCurrency(detail.subtotal)} /><Total label="Diskon" value={formatInvoiceCurrency(detail.totalDiscount ?? "0")} />{Number(detail.taxPercent) ? <Total label={`Pajak (${Number(detail.taxPercent)}%)`} value={formatInvoiceCurrency(detail.taxAmount ?? "0")} /> : null}<Total label="Deposit" value={formatInvoiceCurrency(detail.purchaseOrder.depositAmount ?? "0")} /><Total label="Total" value={formatInvoiceCurrency(detail.total)} strong /></dl>
-          {detail.salesOrder ? <PaymentSummary payment={detail.salesOrder} deposit={detail.purchaseOrder.deposit} invoiceId={detail.id} purchaseOrderId={detail.purchaseOrderId} initialDueAt={detail.salesOrder.initialDueAt} methods={detail.paymentMethods} canRecord={detail.canRecordPayment} onRecorded={reloadAfterMutation} /> : null}
-          {!detail.salesOrder && detail.pendingPayment ? <PendingPaymentSummary invoiceId={detail.id} payment={detail.pendingPayment} methods={detail.paymentMethods} canRecord={detail.canRecordPayment && detail.status === "ISSUED"} issued={detail.status === "ISSUED"} productionDeadline={detail.purchaseOrder.deadline} onRecorded={reloadAfterMutation} /> : null}
+          {detail.salesOrder ? <PaymentSummary payment={detail.salesOrder} deposit={detail.purchaseOrder.deposit} invoiceId={detail.id} purchaseOrderId={detail.purchaseOrderId} initialDueAt={detail.salesOrder.initialDueAt} collectible={Math.max(0, Number(detail.total) - Number(detail.purchaseOrder.depositAmount ?? 0)).toString()} methods={detail.paymentMethods} canRecord={detail.canRecordPayment} onRecorded={reloadAfterMutation} /> : null}
+          {!detail.salesOrder && detail.pendingPayment ? <PendingPaymentSummary invoiceId={detail.id} payment={detail.pendingPayment} collectible={Math.max(0, Number(detail.total) - Number(detail.purchaseOrder.depositAmount ?? 0)).toString()} methods={detail.paymentMethods} canRecord={detail.canRecordPayment && detail.status === "ISSUED"} issued={detail.status === "ISSUED"} productionDeadline={detail.purchaseOrder.deadline} onRecorded={reloadAfterMutation} /> : null}
           {!detail.salesOrder && !detail.pendingPayment ? <section className="rounded-lg border bg-muted/30 p-3 text-sm" aria-label="Status jadwal pembayaran"><Badge variant="secondary">Jadwal pembayaran belum diatur</Badge><p className="mt-2 text-muted-foreground">Atur jadwal pembayaran (DP/Lunas) dari tab Invoice sebelum invoice diterbitkan; tgl. jatuh tempo dan deadline diisi manual pada form draft.</p></section> : null}
           {detail.notes ? <Info label="Catatan" value={detail.notes} /> : null}
         </div> : null}
-        {detail ? <DialogFooter><DocumentPrintButton href={`/api/crm/invoice/${detail.id}/pdf`} label={`Print ${detail.invoiceNo}`} />{detail.status === "ISSUED" ? <InvoiceDeliveryActions invoiceId={detail.id} invoiceNo={detail.invoiceNo} receipts={receipts} /> : null}<Button nativeButton={false} render={<Link href={`/crm/peluang/${detail.opportunity.id}?tab=invoice`} />}>Kelola Invoice</Button></DialogFooter> : null}
+        {detail ? <DialogFooter className="flex-wrap"><DocumentPrintButton href={`/api/crm/invoice/${detail.id}/pdf`} label={`Print ${detail.invoiceNo}`} />{detail.status === "ISSUED" ? <InvoiceDeliveryActions invoiceId={detail.id} invoiceNo={detail.invoiceNo} receipts={receipts} /> : null}<Button nativeButton={false} render={<Link href={`/crm/peluang/${detail.opportunity.id}?tab=invoice`} />}>Kelola Invoice</Button></DialogFooter> : null}
       </DialogContent>
     </Dialog>
   </>;
@@ -162,7 +163,7 @@ function DiscountCell({ item }: { item: DiscountItem }) {
 /** Baris termin/DP yang terlambat diwarnai merah utuh: border + latar + teks deadline. */
 const overdueRowClass = "border-destructive bg-destructive/10";
 
-function PaymentSummary({ payment, deposit, invoiceId, purchaseOrderId, initialDueAt, methods, canRecord, onRecorded }: { payment: Payment; deposit: InvoiceDeposit | null; invoiceId: string; purchaseOrderId: string; initialDueAt: Date | null; methods: Array<{ id: string; name: string }>; canRecord: boolean; onRecorded: () => Promise<void> }) {
+function PaymentSummary({ payment, deposit, invoiceId, purchaseOrderId, initialDueAt, collectible, methods, canRecord, onRecorded }: { payment: Payment; deposit: InvoiceDeposit | null; invoiceId: string; purchaseOrderId: string; initialDueAt: Date | null; collectible: string; methods: Array<{ id: string; name: string }>; canRecord: boolean; onRecorded: () => Promise<void> }) {
   const initialPaid = Boolean(payment.initialTransaction);
   // DP Rp 0: tidak ada pembayaran awal yang perlu dicatat — baris netral, tanpa peringatan telat (R7).
   const initialZero = !initialPaid && payment.kind === "DP" && Number(payment.initialAmount) === 0;
@@ -174,7 +175,7 @@ function PaymentSummary({ payment, deposit, invoiceId, purchaseOrderId, initialD
       <h3 className="font-medium">Pembayaran</h3>
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant={settled ? "success" : "secondary"}>{statusLabel}</Badge>
-        {canRecord ? <DeadlineEditButton invoiceId={invoiceId} label={paymentKindLabel(payment.kind)} initialDueAt={payment.initialDueAt} terms={payment.terms} onSaved={onRecorded} /> : null}
+        {canRecord ? <ScheduleEditButton invoiceId={invoiceId} kind={payment.kind} initialValueType={payment.initialValueType} initialValue={payment.initialValue} initialAmount={payment.initialAmount} collectible={collectible} initialDueAt={payment.initialDueAt} terms={payment.terms.map((term) => ({ id: term.id, position: term.position, amount: term.amount, dueAt: term.dueAt, paid: Boolean(term.transaction) }))} onSaved={onRecorded} /> : null}
       </div>
     </div>
     {deposit ? <DepositRow deposit={deposit} purchaseOrderId={purchaseOrderId} /> : null}
@@ -192,7 +193,7 @@ function PaymentSummary({ payment, deposit, invoiceId, purchaseOrderId, initialD
   </section>;
 }
 
-function PendingPaymentSummary({ invoiceId, payment, methods, canRecord, issued, productionDeadline, onRecorded }: { invoiceId: string; payment: PendingPayment; methods: Array<{ id: string; name: string }>; canRecord: boolean; issued: boolean; productionDeadline: Date | null; onRecorded: () => Promise<void> }) {
+function PendingPaymentSummary({ invoiceId, payment, collectible, methods, canRecord, issued, productionDeadline, onRecorded }: { invoiceId: string; payment: PendingPayment; collectible: string; methods: Array<{ id: string; name: string }>; canRecord: boolean; issued: boolean; productionDeadline: Date | null; onRecorded: () => Promise<void> }) {
   // Deadline opsional: tanpa tanggal = tanpa batas, tanpa peringatan terlambat; draft belum menagih.
   const overdue = issued && isOverdue(payment.initialDueAt, true);
   const label = paymentKindLabel(payment.kind);
@@ -201,11 +202,11 @@ function PendingPaymentSummary({ invoiceId, payment, methods, canRecord, issued,
       <h3 className="font-medium">Jadwal pembayaran</h3>
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant="secondary">{issued ? `Menunggu ${label}` : "Jadwal tersimpan"}</Badge>
-        {canRecord ? <DeadlineEditButton invoiceId={invoiceId} label={label} initialDueAt={payment.initialDueAt} terms={payment.terms} onSaved={onRecorded} /> : null}
+        {canRecord ? <ScheduleEditButton invoiceId={invoiceId} kind={payment.kind} initialValueType={payment.initialValueType} initialValue={payment.initialValue} initialAmount={payment.initialAmount} collectible={collectible} initialDueAt={payment.initialDueAt} terms={payment.terms.map((term) => ({ id: term.id, position: term.position, amount: term.amount, dueAt: term.dueAt }))} onSaved={onRecorded} /> : null}
       </div>
     </div>
     {overdue ? <Alert variant="destructive"><AlertTitle>Deadline {label} terlewat</AlertTitle><AlertDescription>Belum ada pembayaran awal. Admin dapat menindaklanjuti atau menandai peluang Lost secara manual.</AlertDescription></Alert> : null}
-    <div className={`rounded-lg border p-3 text-sm${overdue ? ` ${overdueRowClass}` : ""}`}><div className="flex flex-wrap items-center justify-between gap-3"><p className={`font-medium${overdue ? " text-destructive" : ""}`}>{label}</p><Badge variant={overdue ? "destructive" : "secondary"}>{overdue ? "Terlambat" : "Belum dibayar"}</Badge></div><dl className="mt-3 grid gap-2 sm:grid-cols-2"><Info label="Nominal" value={formatInvoiceCurrency(payment.initialAmount)} /><Info label={`Deadline ${label}`} value={payment.initialDueAt ? formatDate(payment.initialDueAt) : "Belum diatur"} tone={overdue ? "destructive" : undefined} /></dl>{canRecord ? <PendingInitialPaymentForm invoiceId={invoiceId} label={label} methods={methods} onRecorded={onRecorded} /> : null}</div>
+    <div className={`rounded-lg border p-3 text-sm${overdue ? ` ${overdueRowClass}` : ""}`}><div className="flex flex-wrap items-center justify-between gap-3"><p className={`font-medium${overdue ? " text-destructive" : ""}`}>{label}</p><Badge variant={overdue ? "destructive" : "secondary"}>{overdue ? "Terlambat" : "Belum dibayar"}</Badge></div><dl className="mt-3 grid gap-2 sm:grid-cols-2"><EditableInitialAmount invoiceId={invoiceId} label={label} amount={payment.initialAmount} canEdit={canRecord && payment.kind !== "LUNAS"} onSaved={onRecorded} /><Info label={`Deadline ${label}`} value={payment.initialDueAt ? formatDate(payment.initialDueAt) : "Belum diatur"} tone={overdue ? "destructive" : undefined} /></dl>{canRecord ? <PendingInitialPaymentForm invoiceId={invoiceId} label={label} methods={methods} onRecorded={onRecorded} /> : null}</div>
     {payment.terms.map((term) => {
       const termOverdue = issued && isOverdue(term.dueAt, true);
       return <div key={term.id} className={`rounded-lg border p-3 text-sm${termOverdue ? ` ${overdueRowClass}` : ""}`}><div className="flex flex-wrap items-center justify-between gap-3"><p className={`font-medium${termOverdue ? " text-destructive" : ""}`}>Termin {term.position + 1}</p><Badge variant={termOverdue ? "destructive" : "secondary"}>{termOverdue ? "Terlambat" : "Belum dibayar"}</Badge></div><dl className="mt-3 grid gap-2 sm:grid-cols-2"><Info label="Nominal" value={formatInvoiceCurrency(term.amount)} /><Info label={`Deadline Termin ${term.position + 1}`} value={formatDate(term.dueAt)} tone={termOverdue ? "destructive" : undefined} /><Info label="Metode pembayaran" value="Dipilih saat pembayaran" /></dl>{productionDeadline && term.dueAt && term.dueAt > productionDeadline ? <p className="mt-3 text-xs text-muted-foreground">Melewati Deadline Produksi {formatDate(productionDeadline)}; produksi tetap berjalan setelah DP dan pengiriman menunggu lunas.</p> : null}</div>;
@@ -226,34 +227,145 @@ function PendingInitialPaymentForm({ invoiceId, label, methods, onRecorded }: { 
   return <form action={formAction} className="mt-4 flex flex-col gap-3 border-t pt-3"><input type="hidden" name="invoiceId" value={invoiceId} /><div className="grid gap-3 sm:grid-cols-2"><Field><FieldLabel htmlFor="pending-payment-method" required>Metode pembayaran</FieldLabel><NativeSelect id="pending-payment-method" name="paymentMethodId" required defaultValue="" className="w-full"><NativeSelectOption value="" disabled>Pilih metode pembayaran</NativeSelectOption>{methods.map((method) => <NativeSelectOption key={method.id} value={method.id}>{method.name}</NativeSelectOption>)}</NativeSelect></Field><Field><FieldLabel htmlFor="pending-paid-at">Tanggal bayar</FieldLabel><Input id="pending-paid-at" name="paidAt" type="datetime-local" max={jakartaMaxDateTimeLocal()} /></Field></div><Field><FieldLabel>Bukti pembayaran</FieldLabel><FilePicker suppliedId="pending-payment-proof" /><p className="text-xs text-muted-foreground">Wajib untuk QRIS atau Bank.</p></Field>{state.error ? <Alert variant="destructive"><AlertTitle>Pembayaran belum tercatat</AlertTitle><AlertDescription>{state.error}</AlertDescription></Alert> : null}    <Button type="submit" className="self-start" disabled={pending}>{pending ? <Spinner data-icon="inline-start" /> : null}{pending ? "Mencatat..." : `Catat pembayaran ${label}`}</Button></form>;
 }
 
-/** Ubah deadline (tanggal saja) setelah invoice terbit — nominal jadwal tetap terkunci. */
-function DeadlineEditButton({ invoiceId, label, initialDueAt, terms, onSaved }: { invoiceId: string; label: string; initialDueAt: Date | null; terms: Array<{ id: string; position: number; dueAt: Date | null }>; onSaved: () => Promise<void> }) {
+/** Nominal DP di kartu jadwal: pensil → input + centang/silang, lalu simpan ke jadwal. */
+function EditableInitialAmount({ invoiceId, label, amount, canEdit, onSaved }: { invoiceId: string; label: string; amount: string; canEdit: boolean; onSaved: () => Promise<void> }) {
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(amount);
+  const [state, formAction, pending] = useActionState(updateInvoiceInitialAmountAction, { error: null, success: false });
+  useEffect(() => { if (state.success) { setEditing(false); void onSaved(); } }, [onSaved, state.success]);
+  useEffect(() => { if (!editing) setValue(amount); }, [amount, editing]);
+  return <div>
+    <dt className="text-xs text-muted-foreground">Nominal</dt>
+    <dd className="mt-1">
+      {editing ? <form action={formAction} className="flex flex-wrap items-center gap-1.5">
+        <input type="hidden" name="invoiceId" value={invoiceId} />
+        <MoneyInput id={`initial-amount-${invoiceId}`} name="amount" min="0.01" step="0.01" required value={value} onChange={(event) => setValue(event.target.value)} aria-label={`Nominal ${label}`} className="h-8 w-40 font-mono tabular-nums" />
+        <Button type="submit" size="icon-sm" aria-label={`Simpan nominal ${label}`} title="Simpan" disabled={pending}>{pending ? <Spinner /> : <Check aria-hidden="true" />}</Button>
+        <Button type="button" size="icon-sm" variant="outline" aria-label={`Batal ubah nominal ${label}`} title="Batal" disabled={pending} onClick={() => { setEditing(false); setValue(amount); }}><X aria-hidden="true" /></Button>
+      </form> : <span className="flex flex-wrap items-center gap-1.5">
+        <span className="font-mono tabular-nums">{formatInvoiceCurrency(amount)}</span>
+        {canEdit ? <Button type="button" size="icon-sm" variant="ghost" aria-label={`Ubah nominal ${label}`} title={`Ubah nominal ${label}`} onClick={() => setEditing(true)}><Pencil aria-hidden="true" /></Button> : null}
+      </span>}
+    </dd>
+    {editing && state.error ? <p className="mt-1 text-xs text-destructive" role="alert">{state.error}</p> : null}
+  </div>;
+}
+
+/** Revisi nominal dan deadline jadwal pembayaran setelah invoice terbit. */
+type EditableScheduleTerm = { id: string; position: number; amount: string; dueAt: Date | null; paid?: boolean };
+
+function scheduleDateValue(value: Date | null) {
+  return value ? value.toISOString().slice(0, 10) : "";
+}
+
+function ScheduleEditButton({ invoiceId, kind, initialValueType, initialValue, initialAmount, collectible, initialDueAt, terms, onSaved }: { invoiceId: string; kind: string; initialValueType: string; initialValue: string; initialAmount: string; collectible: string; initialDueAt: Date | null; terms: EditableScheduleTerm[]; onSaved: () => Promise<void> }) {
   const [open, setOpen] = useState(false);
   // Dialog dibuka sebagai child terpisah: state useActionState di-reset saat ditutup (unmount).
   const close = useCallback(() => setOpen(false), []);
   return <>
-    <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>Ubah deadline</Button>
-    {open ? <DeadlineEditDialog invoiceId={invoiceId} label={label} initialDueAt={initialDueAt} terms={terms} onSaved={onSaved} onClose={close} /> : null}
+    <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>Ubah jadwal pembayaran</Button>
+    {open ? <ScheduleEditDialog invoiceId={invoiceId} kind={kind} initialValueType={initialValueType} initialValue={initialValue} initialAmount={initialAmount} collectible={collectible} initialDueAt={initialDueAt} terms={terms} onSaved={onSaved} onClose={close} /> : null}
   </>;
 }
 
-function DeadlineEditDialog({ invoiceId, label, initialDueAt, terms, onSaved, onClose }: { invoiceId: string; label: string; initialDueAt: Date | null; terms: Array<{ id: string; position: number; dueAt: Date | null }>; onSaved: () => Promise<void>; onClose: () => void }) {
-  const [state, formAction, pending] = useActionState(updateInvoicePaymentDeadlinesAction, { error: null, success: false });
+function ScheduleEditDialog({ invoiceId, kind, initialValueType, initialValue, initialAmount, collectible, initialDueAt, terms, onSaved, onClose }: { invoiceId: string; kind: string; initialValueType: string; initialValue: string; initialAmount: string; collectible: string; initialDueAt: Date | null; terms: EditableScheduleTerm[]; onSaved: () => Promise<void>; onClose: () => void }) {
+  const [state, formAction, pending] = useActionState(updateInvoicePaymentScheduleAction, { error: null, success: false });
+  const isLunas = kind === "LUNAS";
+  const [valueType, setValueType] = useState<"NOMINAL" | "PERCENTAGE">(() => (!isLunas && initialValueType === "PERCENTAGE" ? "PERCENTAGE" : "NOMINAL"));
+  const [value, setValue] = useState(() => (!isLunas && initialValueType === "PERCENTAGE" ? initialValue : initialAmount));
+  const [initialDue, setInitialDue] = useState(() => scheduleDateValue(initialDueAt));
+  const [termAmounts, setTermAmounts] = useState(() => terms.map((term) => term.amount));
+  const [termDues, setTermDues] = useState(() => terms.map((term) => scheduleDateValue(term.dueAt)));
   useEffect(() => { if (state.success) { onClose(); void onSaved(); } }, [onClose, onSaved, state.success]);
-  const dateValue = (value: Date | null) => (value ? value.toISOString().slice(0, 10) : "");
+  const collectibleNumber = Number(collectible) || 0;
+  const requested = Number(value) || 0;
+  const computedInitial = isLunas ? collectibleNumber : valueType === "PERCENTAGE" ? Math.round((collectibleNumber * requested) / 100 / 500) * 500 : requested;
+  const remaining = Math.max(0, collectibleNumber - computedInitial);
+  const termTotal = termAmounts.reduce((sum, amount) => sum + (Number(amount) || 0), 0);
+  const difference = termTotal - remaining;
+  let lastEditable = -1;
+  terms.forEach((term, index) => { if (!term.paid) lastEditable = index; });
+  function fillRemaining() {
+    if (lastEditable < 0) return;
+    const otherTotal = termAmounts.reduce((sum, amount, index) => (index === lastEditable ? sum : sum + (Number(amount) || 0)), 0);
+    const nextAmount = Math.max(0, remaining - otherTotal);
+    setTermAmounts((current) => current.map((amount, index) => (index === lastEditable ? String(Math.round(nextAmount * 100) / 100) : amount)));
+  }
+  const initialLabel = isLunas ? "Pembayaran awal" : kind === "DP" ? "DP" : paymentKindLabel(kind);
   return <Dialog open onOpenChange={(next) => { if (!next) onClose(); }}>
-    <DialogContent className="sm:max-w-md">
-      <DialogHeader><DialogTitle>Ubah deadline pembayaran</DialogTitle><DialogDescription>Hanya tanggal yang diubah; nominal jadwal tetap. Kosongkan tanggal untuk tanpa batas.</DialogDescription></DialogHeader>
+    <DialogContent className="max-h-[calc(100dvh-2rem)] min-w-0 overflow-x-hidden overflow-y-auto sm:max-w-lg [&>*]:min-w-0">
+      <DialogHeader><DialogTitle>Ubah jadwal pembayaran</DialogTitle><DialogDescription>Ubah nominal {initialLabel.toLowerCase()}, nominal termin, dan deadline. Pembayaran termin yang sudah tercatat nominalnya terkunci. Kosongkan tanggal untuk tanpa batas.</DialogDescription></DialogHeader>
       <form action={formAction} className="flex flex-col gap-4">
         <input type="hidden" name="invoiceId" value={invoiceId} />
-        <Field><FieldLabel htmlFor={`deadline-initial-${invoiceId}`}>Deadline {label}</FieldLabel><Input id={`deadline-initial-${invoiceId}`} name="initialDueAt" type="date" defaultValue={dateValue(initialDueAt)} /></Field>
-        {terms.map((term) => (
-          <Field key={term.id}><FieldLabel htmlFor={`deadline-term-${term.id}`}>Deadline Termin {term.position + 1}</FieldLabel><Input id={`deadline-term-${term.id}`} name="termDueAt" type="date" defaultValue={dateValue(term.dueAt)} /></Field>
+        {isLunas ? (
+          <>
+            <input type="hidden" name="initialValueType" value="PERCENTAGE" />
+            <input type="hidden" name="initialValue" value="100" />
+            <p className="text-xs text-muted-foreground">Pembayaran Lunas: nominal mengikuti seluruh sisa tagihan ({formatInvoiceCurrency(collectible)}). Yang dapat diubah hanya deadline.</p>
+          </>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
+            <Field>
+              <FieldLabel htmlFor={`schedule-type-${invoiceId}`}>Jenis nominal {initialLabel}</FieldLabel>
+              <NativeSelect id={`schedule-type-${invoiceId}`} name="initialValueType" value={valueType} onChange={(event) => { const next = event.target.value as "NOMINAL" | "PERCENTAGE"; setValueType(next); setValue(""); }} className="w-full">
+                <NativeSelectOption value="NOMINAL">Nominal (Rp)</NativeSelectOption>
+                <NativeSelectOption value="PERCENTAGE">Persen (%)</NativeSelectOption>
+              </NativeSelect>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`schedule-value-${invoiceId}`} required>{valueType === "PERCENTAGE" ? `${initialLabel} (%)` : `Nominal ${initialLabel}`}</FieldLabel>
+              {valueType === "PERCENTAGE" ? (
+                <Input id={`schedule-value-${invoiceId}`} name="initialValue" type="number" required min="0" max="100" step="0.01" inputMode="decimal" value={value} onChange={(event) => setValue(event.target.value)} />
+              ) : (
+                <MoneyInput id={`schedule-value-${invoiceId}`} name="initialValue" min="0" step="0.01" required value={value} onChange={(event) => setValue(event.target.value)} />
+              )}
+            </Field>
+          </div>
+        )}
+        <Field>
+          <FieldLabel htmlFor={`schedule-initial-due-${invoiceId}`}>Deadline {initialLabel}</FieldLabel>
+          <Input id={`schedule-initial-due-${invoiceId}`} name="initialDueAt" type="date" value={initialDue} onChange={(event) => setInitialDue(event.target.value)} />
+        </Field>
+        {!isLunas ? (
+          <>
+            <div className="flex flex-wrap items-end justify-between gap-3 rounded-lg border bg-muted/40 p-3 text-sm">
+              <div>
+                <p>Sisa untuk termin: <strong className="font-mono tabular-nums">{formatInvoiceCurrency(remaining)}</strong></p>
+                <p className="mt-1 text-xs text-muted-foreground">Total seluruh termin harus sama dengan sisa setelah {initialLabel.toLowerCase()} (dan deposit bila ada).</p>
+              </div>
+              {lastEditable >= 0 ? <Button type="button" variant="outline" size="sm" onClick={fillRemaining}>Isi sisa</Button> : null}
+            </div>
+            {Math.abs(difference) >= 0.005 ? (
+              <Alert variant={difference < 0 ? "destructive" : "default"}>
+                <AlertTitle>{difference < 0 ? "Total termin melebihi sisa tagihan" : "Total termin belum menutup sisa tagihan"}</AlertTitle>
+                <AlertDescription>{difference < 0 ? `Kurangi termin sebesar ${formatInvoiceCurrency(Math.abs(difference))}.` : `Tambahkan termin sebesar ${formatInvoiceCurrency(difference)}.`}</AlertDescription>
+              </Alert>
+            ) : null}
+          </>
+        ) : null}
+        {terms.map((term, index) => (
+          <div key={term.id} className="grid gap-3 rounded-lg border bg-background p-3 sm:grid-cols-[minmax(0,1fr)_10rem]">
+            <Field>
+              <FieldLabel htmlFor={`schedule-term-amount-${term.id}`} required>{term.paid ? `Nominal Termin ${term.position + 1} (sudah dibayar)` : `Nilai Termin ${term.position + 1}`}</FieldLabel>
+              {term.paid ? (
+                <>
+                  <input type="hidden" name="termAmount" value={term.amount} />
+                  <p className="flex h-9 items-center rounded-md border bg-muted/50 px-3 font-mono text-sm tabular-nums">{formatInvoiceCurrency(term.amount)}</p>
+                </>
+              ) : (
+                <MoneyInput id={`schedule-term-amount-${term.id}`} name="termAmount" min="0.01" step="0.01" required value={termAmounts[index]} onChange={(event) => setTermAmounts((current) => current.map((amount, itemIndex) => (itemIndex === index ? event.target.value : amount)))} />
+              )}
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`schedule-term-due-${term.id}`}>Deadline Termin {term.position + 1}</FieldLabel>
+              <Input id={`schedule-term-due-${term.id}`} name="termDueAt" type="date" value={termDues[index]} onChange={(event) => setTermDues((current) => current.map((due, itemIndex) => (itemIndex === index ? event.target.value : due)))} />
+            </Field>
+          </div>
         ))}
-        {state.error ? <Alert variant="destructive"><AlertTitle>Deadline belum diubah</AlertTitle><AlertDescription>{state.error}</AlertDescription></Alert> : null}
+        {state.error ? <Alert variant="destructive"><AlertTitle>Jadwal pembayaran belum diubah</AlertTitle><AlertDescription>{state.error}</AlertDescription></Alert> : null}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>Batal</Button>
-          <Button type="submit" disabled={pending}>{pending ? <Spinner data-icon="inline-start" /> : null}{pending ? "Menyimpan..." : "Simpan deadline"}</Button>
+          <Button type="submit" disabled={pending}>{pending ? <Spinner data-icon="inline-start" /> : null}{pending ? "Menyimpan..." : "Simpan jadwal"}</Button>
         </DialogFooter>
       </form>
     </DialogContent>
