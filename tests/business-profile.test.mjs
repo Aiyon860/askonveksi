@@ -99,7 +99,7 @@ test("PDF invoice mengikuti template: tanpa blok rekening, dengan gambar tanda t
 test("PDF kwitansi menampilkan gambar tanda tangan dari snapshot invoice", () => {
   assert.match(receiptRouteSource, /snapshotSignaturePath/);
   assert.match(receiptRouteSource, /normalizePdfImage/);
-  assert.match(receiptRouteSource, /readImage\(order\.invoice\.snapshotSignaturePath \?\? profile\?\.signaturePath/);
+  assert.match(receiptRouteSource, /readImage\(profile \? profile\.signaturePath : order\.invoice\.snapshotSignaturePath/);
   assert.match(receiptRouteSource, /\{ brand: order\.brand, logo, signature \}/);
   assert.match(receiptPdfSource, /createReceiptPdf\(data: ReceiptData, assets: ReceiptAssets = \{\}\)/);
   assert.match(receiptPdfSource, /page\.drawImage\(signature/);
@@ -112,7 +112,7 @@ test("kop invoice & kwitansi jatuh ke profil terkini bila snapshot masih kosong"
     "businessAddress: order.invoice.snapshotBusinessAddress ?? profile?.address",
     "businessPhone: order.invoice.snapshotBusinessPhone ?? profile?.phone",
     "businessEmail: order.invoice.snapshotBusinessEmail ?? profile?.email",
-    "signatureName: order.invoice.snapshotSignatureName ?? profile?.signatureName",
+    "signatureName: profile ? profile.signatureName : order.invoice.snapshotSignatureName",
   ]) {
     assert.ok(receiptRouteSource.includes(fallback), `route kwitansi harus menjatuhkan ${fallback}`);
   }
@@ -120,7 +120,7 @@ test("kop invoice & kwitansi jatuh ke profil terkini bila snapshot masih kosong"
   assert.match(invoiceRouteSource, /snapshotLooksForeign/);
   assert.match(invoiceRouteSource, /currentBusiness\?\.name \?\? \(snapshotLooksForeign \? null : snapshotName\)/);
   assert.match(invoiceRouteSource, /currentBusiness\?\.logoPath \?\? \(snapshotLooksForeign \? null : invoice\.snapshotBusinessLogoPath\)/);
-  assert.match(invoiceRouteSource, /invoice\.snapshotSignaturePath \?\? currentBusiness\?\.signaturePath/);
+  assert.match(invoiceRouteSource, /currentBusiness \? currentBusiness\.signaturePath : invoice\.snapshotSignaturePath/, "tanda tangan mengikuti profil brand terkini");
   assert.match(invoiceRouteSource, /forBrand\(invoice\.brand/);
   // Blok Catatan lama diganti poin master "Pengaturan invoice" (live, tanpa snapshot).
   assert.match(invoiceRouteSource, /invoiceSettingPoint\.findMany/);

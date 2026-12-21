@@ -75,7 +75,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   };
   let logo = await readImage(order.invoice.snapshotBusinessLogoPath ?? profile?.logoPath ?? null);
   if (!logo) logo = await readDefaultBrandLogoPng(order.brand);
-  const signature = await readImage(order.invoice.snapshotSignaturePath ?? profile?.signaturePath ?? null);
+  // Tanda tangan mengikuti profil brand terkini; snapshot hanya fallback bila profil belum ada.
+  const signature = await readImage(profile ? profile.signaturePath : order.invoice.snapshotSignaturePath);
   const pdf = await createReceiptPdf({
     receiptNo: `KWT-${tx.id.slice(-8).toUpperCase()}`,
     invoiceNo: order.invoiceNo,
@@ -87,8 +88,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     businessAddress: order.invoice.snapshotBusinessAddress ?? profile?.address ?? null,
     businessPhone: order.invoice.snapshotBusinessPhone ?? profile?.phone ?? null,
     businessEmail: order.invoice.snapshotBusinessEmail ?? profile?.email ?? null,
-    signatureName: order.invoice.snapshotSignatureName ?? profile?.signatureName ?? null,
-    signatureTitle: order.invoice.snapshotSignatureTitle ?? profile?.signatureTitle ?? null,
+    signatureName: profile ? profile.signatureName : order.invoice.snapshotSignatureName,
+    signatureTitle: profile ? profile.signatureTitle : order.invoice.snapshotSignatureTitle,
   }, { brand: order.brand, logo, signature });
   return new Response(Buffer.from(pdf), {
     headers: {
