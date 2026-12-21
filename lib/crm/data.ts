@@ -59,6 +59,7 @@ export type PipelineOpportunity = {
     productCategory: { id: string; name: string } | null;
     totalQuantity: number;
     depositAmount: string | null;
+    deadline: string | null;
   } | null;
   invoice: {
     id: string;
@@ -113,6 +114,7 @@ const opportunitySummarySelect = {
       productCategory: { select: { id: true, name: true } },
       sizes: { select: { quantity: true } },
       deposit: { select: { amount: true } },
+      deadline: true,
     },
     orderBy: { revision: "desc" },
     take: 1,
@@ -173,6 +175,7 @@ const getCachedPipelineData = unstable_cache(
       productCategory: row.purchaseOrders[0].productCategory,
       totalQuantity: row.purchaseOrders[0].sizes.reduce((sum, item) => sum + item.quantity, 0),
       depositAmount: row.purchaseOrders[0].deposit?.amount.toString() ?? null,
+      deadline: row.purchaseOrders[0].deadline?.toISOString() ?? null,
     } : null,
     invoice: row.invoices[0] ? { ...row.invoices[0], total: row.invoices[0].total.toString(), issuedAt: row.invoices[0].issuedAt?.toISOString() ?? null, pendingPayment: row.invoices[0].pendingPayment ? { ...row.invoices[0].pendingPayment, initialDueAt: row.invoices[0].pendingPayment.initialDueAt?.toISOString() ?? null } : null } : null,
     salesOrder: row.salesOrders[0] ? {
