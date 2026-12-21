@@ -123,7 +123,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       try { logoBytes = await normalizePdfImage(new Uint8Array(await data.arrayBuffer())); } catch { /* fallback logo brand */ }
     }
   }
-  const signaturePath = invoice.snapshotSignaturePath ?? currentBusiness?.signaturePath ?? null;
+  // Tanda tangan mengikuti profil brand terkini, sama seperti logo. Snapshot
+  // hanya dipakai bila profil brand belum ada.
+  const signaturePath = currentBusiness ? currentBusiness.signaturePath : invoice.snapshotSignaturePath;
   let signatureBytes: Uint8Array | undefined;
   if (signaturePath) {
     const { data } = await erpStorage(BUSINESS_ASSETS_BUCKET).download(signaturePath);
@@ -137,8 +139,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     snapshotBusinessPhone: businessPhone ?? null,
     snapshotBusinessEmail: businessEmail ?? null,
     snapshotBusinessAddress: businessAddress ?? null,
-    snapshotSignatureName: invoice.snapshotSignatureName ?? currentBusiness?.signatureName ?? null,
-    snapshotSignatureTitle: invoice.snapshotSignatureTitle ?? currentBusiness?.signatureTitle ?? null,
+    snapshotSignatureName: currentBusiness ? currentBusiness.signatureName : invoice.snapshotSignatureName,
+    snapshotSignatureTitle: currentBusiness ? currentBusiness.signatureTitle : invoice.snapshotSignatureTitle,
   }, {
     brand: invoice.brand,
     logo: logoBytes,
