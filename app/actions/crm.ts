@@ -15,7 +15,7 @@ import { findImportCustomer, importCustomerLookupKeys, indexCustomers, normalize
 import { mergeCustomerAcrossBrands } from "@/lib/crm/customer-scope";
 import { parseCustomerWorkbook } from "@/lib/crm/customer-excel";
 import { designImageContentType, designImageExtensionFor, designImageRejection, type DesignImageMime } from "@/lib/design/image";
-import { calculateInvoiceLines, roundInvoiceTotal, type InvoiceAddonInput, type InvoiceDiscountType, type InvoiceOrderDiscountInput, type InvoicePricingInput } from "@/lib/crm/invoice-calculation";
+import { calculateInvoiceLines, type InvoiceAddonInput, type InvoiceDiscountType, type InvoiceOrderDiscountInput, type InvoicePricingInput } from "@/lib/crm/invoice-calculation";
 import { groupPurchaseOrderInvoiceItems, resolveInvoiceProductRows } from "@/lib/crm/invoice-grouping";
 import { formatPurchaseOrderRevisionNo, nextCustomerNo, nextOpportunityNo, nextInvoiceNo, nextPurchaseOrderNo, nextSalesOrderNo } from "@/lib/crm/numbers";
 import { buildPurchaseOrderName, buildPurchaseOrderPenjahitName, penjahitNameFromCustomer } from "@/lib/crm/purchase-order-name";
@@ -2977,11 +2977,11 @@ function buildPaymentSchedule(invoiceDueAt: Date, invoiceTotal: Prisma.Decimal, 
   const amountFor = (valueType: "NOMINAL" | "PERCENTAGE", value: string) => {
     const decimal = new Prisma.Decimal(value);
     if (valueType === "PERCENTAGE" && decimal.gt(100)) throw new UserFacingError("Persentase pembayaran maksimal 100%.");
-    return valueType === "PERCENTAGE" ? roundInvoiceTotal(collectibleTotal.mul(decimal).div(100)) : decimal;
+    return valueType === "PERCENTAGE" ? collectibleTotal.mul(decimal).div(100).toDecimalPlaces(2) : decimal;
   };
   const initialValueType = kind === "LUNAS" ? ("PERCENTAGE" as const) : schedule.initialValueType;
   const initialValue = kind === "LUNAS" ? new Prisma.Decimal(100) : requestedInitial;
-  // Lunas menutup seluruh sisa tagihan apa adanya; pembulatan Rp500 hanya untuk persentase di bawah 100%.
+  // Lunas menutup seluruh sisa tagihan apa adanya.
   const initialAmount = kind === "LUNAS" ? collectibleTotal : amountFor(initialValueType, initialValue.toString());
   if (initialAmount.lt(0) || initialAmount.gt(collectibleTotal)) throw new UserFacingError("Nilai pembayaran awal tidak valid.");
   // Deadline Lunas mengikuti jatuh tempo; deadline DP boleh dikosongkan.
@@ -3663,7 +3663,7 @@ export async function updateInvoicePaymentScheduleAction(_prevState: CrmActionSt
       const initialAmount = target.kind === "LUNAS"
         ? collectibleTotal
         : initialValueType === "PERCENTAGE"
-          ? roundInvoiceTotal(collectibleTotal.mul(initialValue).div(100))
+          ? collectibleTotal.mul(initialValue).div(100).toDecimalPlaces(2)
           : initialValue;
       if (initialAmount.lt(0) || initialAmount.gt(collectibleTotal)) throw new UserFacingError("Nominal pembayaran awal tidak valid.");
       if (target.kind !== "LUNAS" && initialAmount.gte(collectibleTotal)) {

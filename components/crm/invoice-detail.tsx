@@ -289,7 +289,7 @@ function ScheduleEditDialog({ invoiceId, kind, initialValueType, initialValue, i
   useEffect(() => { if (state.success) { onClose(); void onSaved(); } }, [onClose, onSaved, state.success]);
   const collectibleNumber = Number(collectible) || 0;
   const requested = Number(value) || 0;
-  const computedInitial = isLunas ? collectibleNumber : valueType === "PERCENTAGE" ? Math.round((collectibleNumber * requested) / 100 / 500) * 500 : requested;
+  const computedInitial = isLunas ? collectibleNumber : valueType === "PERCENTAGE" ? Math.round((collectibleNumber * requested) / 100 * 100) / 100 : requested;
   const remaining = Math.max(0, collectibleNumber - computedInitial);
   const termTotal = termAmounts.reduce((sum, amount) => sum + (Number(amount) || 0), 0);
   const difference = termTotal - remaining;

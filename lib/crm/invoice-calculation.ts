@@ -32,10 +32,6 @@ export type InvoiceOrderDiscountInput = {
   nominal?: string;
 };
 
-export function roundInvoiceTotal(value: Prisma.Decimal) {
-  return value.div(500).toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_DOWN).mul(500);
-}
-
 export function defaultInvoiceItemDescription(productName: string, sleeveLength: "PENDEK" | "PANJANG", size: string, isAccessory: boolean) {
   if (isAccessory) return productName;
   return `${productName} ${sleeveLength === "PENDEK" ? "lengan pendek" : "lengan panjang"} ukuran ${size}`;
@@ -85,7 +81,7 @@ export function calculateInvoiceLines(
   if (orderTaxPercent.gt(100)) throw new UserFacingError("Pajak maksimal 100%.");
 
   // Add On berada di level invoice: tidak ikut diskon per baris produk, tetapi
-  // tetap masuk dasar diskon total, pajak, pembulatan, dan subtotal invoice.
+  // tetap masuk dasar diskon total, pajak, dan subtotal invoice.
   const addons = addonInputs.map((addon, position) => {
     const unitAmount = new Prisma.Decimal(addon.unitAmount);
     if (unitAmount.isNegative()) throw new UserFacingError("Harga add on tidak boleh negatif.");
@@ -151,16 +147,14 @@ export function calculateInvoiceLines(
   const orderDiscountResolved = resolveDiscount(discountBase, order, "Diskon total");
   const afterDiscount = discountBase.sub(orderDiscountResolved.amount);
   const taxAmount = afterDiscount.mul(orderTaxPercent).div(100).toDecimalPlaces(2);
-  const totalBeforeRounding = afterDiscount.add(taxAmount);
-  const total = roundInvoiceTotal(totalBeforeRounding);
-  const roundingAdjustment = total.sub(totalBeforeRounding);
+  const total = afterDiscount.add(taxAmount);
   const totalDiscount = summary.itemDiscount.add(orderDiscountResolved.amount);
   return {
     items: calculatedItems,
     addons,
     addonGross,
     subtotal,
-    totalDiscount: roundingAdjustment.isNegative() ? totalDiscount.add(roundingAdjustment.abs()) : totalDiscount,
+    totalDiscount,
     discountType: orderDiscountResolved.type,
     discountPercent: orderDiscountResolved.percent,
     discountNominal: orderDiscountResolved.nominal,

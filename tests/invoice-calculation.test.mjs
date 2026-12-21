@@ -51,10 +51,13 @@ test("diskon nominal melebihi nilai dasar ditolak", () => {
   assert.throws(() => calculateInvoiceLines([line({ discountType: "NOMINAL", discountNominal: "150000" })], NO_ORDER), /melebihi nilai dasar/);
 });
 
-test("total invoice dibulatkan ke kelipatan Rp500 terdekat dengan nilai tengah turun", () => {
-  assert.equal(calculateInvoiceLines([line({ unitPrice: "84870" })], NO_ORDER).total.toString(), "85000");
-  assert.equal(calculateInvoiceLines([line({ unitPrice: "84450" })], NO_ORDER).total.toString(), "84500");
-  assert.equal(calculateInvoiceLines([line({ unitPrice: "84250" })], NO_ORDER).total.toString(), "84000");
+test("total invoice tidak dibulatkan: subtotal sampai total sama persis", () => {
+  assert.equal(calculateInvoiceLines([line({ unitPrice: "84870" })], NO_ORDER).total.toString(), "84870");
+  assert.equal(calculateInvoiceLines([line({ unitPrice: "84450" })], NO_ORDER).total.toString(), "84450");
+  assert.equal(calculateInvoiceLines([line({ unitPrice: "84250" })], NO_ORDER).total.toString(), "84250");
+  const result = calculateInvoiceLines([line({ unitPrice: "11334304" })], NO_ORDER, "0", [{ label: "Kerah", unitAmount: "1250" }]);
+  assert.equal(result.subtotal.toString(), "11335554");
+  assert.equal(result.total.toString(), "11335554");
 });
 
 test("diskon di atas 100 persen ditolak", () => {
