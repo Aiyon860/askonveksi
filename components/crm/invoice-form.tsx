@@ -121,13 +121,6 @@ function initNumber(value: string | undefined) {
   return text === "" || text === "0" ? "" : text;
 }
 
-/** Bulatkan ke kelipatan Rp500 terdekat, setengah ke bawah — mirror `roundInvoiceTotal` (server). */
-function roundPaymentAmount(value: number) {
-  const scaled = value / 500;
-  const lower = Math.floor(scaled);
-  return (scaled - lower > 0.5 ? lower + 1 : lower) * 500;
-}
-
 /** Tanggal +N hari pada kalender Asia/Jakarta (string YYYY-MM-DD). */
 function addJakartaDays(value: string, days: number) {
   const parts = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(value));
@@ -378,14 +371,14 @@ export function InvoiceForm({
   const orderDerived = derivedDiscount(orderDiscountBase, orderDiscountType, orderDiscountPercent, orderDiscountNominal);
 
   const depositAmountNumber = Number(purchaseOrder.depositAmount ?? 0) || 0;
-  // Pratinjau total klien: mirror calculateInvoiceLines — produk + Add On, diskon per baris → diskon total → pajak → bulat Rp500.
+  // Pratinjau total klien: mirror calculateInvoiceLines — produk + Add On, diskon per baris → diskon total → pajak.
   const previewTotal = (() => {
     const orderPct = Math.min(100, Math.max(0, Number(orderDiscountPercent) || 0));
     const orderNom = Math.max(0, Number(orderDiscountNominal) || 0);
     const orderDiscount = orderDiscountType === "NOMINAL" ? Math.min(orderNom, Math.max(0, orderDiscountBase)) : round2(orderDiscountBase * orderPct / 100);
     const afterDiscount = Math.max(0, orderDiscountBase - orderDiscount);
     const taxAmount = round2(afterDiscount * (Number(taxPercent) || 0) / 100);
-    return roundPaymentAmount(afterDiscount + taxAmount);
+    return round2(afterDiscount + taxAmount);
   })();
 
   const scheduleActive = scheduleKind !== "";
@@ -400,7 +393,7 @@ export function InvoiceForm({
     : effectiveLunas
       ? collectibleAmount
       : initialValueType === "PERCENTAGE"
-        ? roundPaymentAmount(collectibleAmount * (Number(initialValue) || 0) / 100)
+        ? round2(collectibleAmount * (Number(initialValue) || 0) / 100)
         : Number(initialValue) || 0;
   const outstandingAmount = Math.max(0, collectibleAmount - initialAmount);
   const scheduledTermAmount = scheduleTerms.reduce((sum, term) => sum + (Number(term.value) || 0), 0);
@@ -671,7 +664,7 @@ export function InvoiceForm({
             <FieldDescription>Cukup dipilih per invoice. Daftar rekening diubah di Data Master → Metode pembayaran.</FieldDescription>
           </Field>
         </div>
-        <FieldDescription>Harga akhir = total produk setelah diskon per baris, ditambah seluruh Add On (qty bebas), dikurangi diskon total, ditambah pajak, lalu dibulatkan ke kelipatan Rp500 terdekat.</FieldDescription>
+        <FieldDescription>Harga akhir = total produk setelah diskon per baris, ditambah seluruh Add On (qty bebas), dikurangi diskon total, ditambah pajak.</FieldDescription>
         <section className="flex flex-col gap-4 rounded-lg border bg-muted/40 p-4" aria-label="Jadwal pembayaran">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="min-w-0">
