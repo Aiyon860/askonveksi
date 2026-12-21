@@ -3,7 +3,7 @@
 import { Check, Pencil, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, useCallback, useEffect, useState, useTransition } from "react";
+import { type FormEvent, useActionState, useCallback, useEffect, useState, useTransition } from "react";
 
 import { editInvoicePaymentTransactionAction, payInvoicePaymentTermAction, payPendingInitialPaymentAction, updateInvoiceInitialAmountAction, updateInvoicePaymentScheduleAction, voidInvoicePaymentTransactionAction } from "@/app/actions/crm";
 import { invoiceDetailAction } from "@/app/actions/crm-details";
@@ -231,23 +231,33 @@ function PendingInitialPaymentForm({ invoiceId, label, methods, onRecorded }: { 
 function EditableInitialAmount({ invoiceId, label, amount, canEdit, onSaved }: { invoiceId: string; label: string; amount: string; canEdit: boolean; onSaved: () => Promise<void> }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(amount);
-  const [state, formAction, pending] = useActionState(updateInvoiceInitialAmountAction, { error: null, success: false });
-  useEffect(() => { if (state.success) { setEditing(false); void onSaved(); } }, [onSaved, state.success]);
-  useEffect(() => { if (!editing) setValue(amount); }, [amount, editing]);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    setError(null);
+    startTransition(async () => {
+      const result = await updateInvoiceInitialAmountAction({ error: null, success: false }, formData);
+      if (result.error) { setError(result.error); return; }
+      setEditing(false);
+      await onSaved();
+    });
+  }
   return <div>
     <dt className="text-xs text-muted-foreground">Nominal</dt>
     <dd className="mt-1">
-      {editing ? <form action={formAction} className="flex flex-wrap items-center gap-1.5">
+      {editing ? <form onSubmit={handleSubmit} className="flex flex-wrap items-center gap-1.5">
         <input type="hidden" name="invoiceId" value={invoiceId} />
         <MoneyInput id={`initial-amount-${invoiceId}`} name="amount" min="0.01" step="0.01" required value={value} onChange={(event) => setValue(event.target.value)} aria-label={`Nominal ${label}`} className="h-8 w-40 font-mono tabular-nums" />
         <Button type="submit" size="icon-sm" aria-label={`Simpan nominal ${label}`} title="Simpan" disabled={pending}>{pending ? <Spinner /> : <Check aria-hidden="true" />}</Button>
-        <Button type="button" size="icon-sm" variant="outline" aria-label={`Batal ubah nominal ${label}`} title="Batal" disabled={pending} onClick={() => { setEditing(false); setValue(amount); }}><X aria-hidden="true" /></Button>
+        <Button type="button" size="icon-sm" variant="outline" aria-label={`Batal ubah nominal ${label}`} title="Batal" disabled={pending} onClick={() => { setEditing(false); setValue(amount); setError(null); }}><X aria-hidden="true" /></Button>
       </form> : <span className="flex flex-wrap items-center gap-1.5">
         <span className="font-mono tabular-nums">{formatInvoiceCurrency(amount)}</span>
-        {canEdit ? <Button type="button" size="icon-sm" variant="ghost" aria-label={`Ubah nominal ${label}`} title={`Ubah nominal ${label}`} onClick={() => setEditing(true)}><Pencil aria-hidden="true" /></Button> : null}
+        {canEdit ? <Button type="button" size="icon-sm" variant="ghost" aria-label={`Ubah nominal ${label}`} title={`Ubah nominal ${label}`} onClick={() => { setValue(amount); setError(null); setEditing(true); }}><Pencil aria-hidden="true" /></Button> : null}
       </span>}
     </dd>
-    {editing && state.error ? <p className="mt-1 text-xs text-destructive" role="alert">{state.error}</p> : null}
+    {editing && error ? <p className="mt-1 text-xs text-destructive" role="alert">{error}</p> : null}
   </div>;
 }
 
