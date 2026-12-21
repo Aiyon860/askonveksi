@@ -81,7 +81,7 @@ export function InvoiceDetail({ id, children, triggerClassName, triggerVariant }
           <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <Info label="No. Invoice" value={detail.invoiceNo} mono /><Info label="No. PO" value={detail.purchaseOrder.purchaseOrderNo} mono />
             <div><dt className="text-xs text-muted-foreground">Status</dt><dd className="mt-1"><InvoiceStatusBadge status={detail.status} /></dd></div>
-            <Info label="Customer" value={detail.snapshotCompanyName ?? detail.snapshotCustomerName} /><Info label="Tanggal dibuat" value={formatDate(detail.createdAt)} />
+            <Info label="Customer" value={detail.opportunity.customer.name ?? detail.snapshotCustomerName ?? detail.snapshotCompanyName} /><Info label="Tanggal dibuat" value={formatDate(detail.createdAt)} />
             {detail.pendingPayment || detail.salesOrder ? (() => {
               const deadline = detail.pendingPayment?.initialDueAt ?? detail.salesOrder?.initialDueAt ?? null;
               const deadlineText = deadline ? formatDate(deadline) : detail.dueAt ? `Ikut jatuh tempo (${formatDate(detail.dueAt)})` : "Belum diatur";

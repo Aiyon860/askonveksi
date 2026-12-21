@@ -36,6 +36,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
               invoiceNo: true,
               snapshotCustomerName: true,
               snapshotCompanyName: true,
+              opportunity: { select: { customer: { select: { name: true } } } },
               invoice: {
                 select: {
                   snapshotBusinessName: true,
@@ -80,7 +81,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const pdf = await createReceiptPdf({
     receiptNo: `KWT-${tx.id.slice(-8).toUpperCase()}`,
     invoiceNo: order.invoiceNo,
-    customerName: order.snapshotCompanyName ?? order.snapshotCustomerName,
+    customerName: order.opportunity.customer.name ?? order.snapshotCustomerName ?? order.snapshotCompanyName,
     amount: tx.amount,
     paidAt: tx.paidAt,
     reference: tx.reference,

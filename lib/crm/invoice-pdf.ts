@@ -15,7 +15,6 @@ type PdfInvoice = {
   revision: number;
   status: string;
   snapshotCustomerName: string;
-  snapshotCompanyName: string | null;
   snapshotWhatsapp: string | null;
   snapshotEmail: string | null;
   snapshotInstagram: string | null;
@@ -469,8 +468,8 @@ export async function createInvoicePdf(invoice: PdfInvoice, assets: InvoiceAsset
   const businessEmailY = businessFlow.line(9, 0.65);
   page.drawText(safeText(`Email: ${invoice.snapshotBusinessEmail ?? "-"}`), { x: INFO.leftX, y: businessEmailY, size: FONT, font: regular, color: COLOR.body });
 
-  // Tagihan ditujukan ke nama customer; perusahaan dipakai hanya sebagai fallback data lama.
-  const customerName = invoice.snapshotCustomerName ?? invoice.snapshotCompanyName;
+  // Tagihan ditujukan ke nama customer saja; nama perusahaan tidak dicetak.
+  const customerName = invoice.snapshotCustomerName ?? "-";
   const customerNameY = customerFlow.line(9, 4.75);
   page.drawText(clipPdfText(safeText(customerName), bold, FONT, INFO.rightWidth), { x: INFO.rightX, y: customerNameY, size: FONT, font: bold, color: COLOR.name });
   customerFlow.line(9, 2.25);
