@@ -4756,9 +4756,8 @@ export async function cancelInvoiceAction(formData: FormData) {
       if (invoice.salesOrder?.status === "ACTIVE") {
         await cancelSalesOrderForRevision(tx, actor, invoice.salesOrder, parsed.data.cancelReason);
       }
-      // Jadwal pembayaran ikut dilepas: dokumen batal tidak lagi memegang jadwal.
-      await tx.pendingPaymentTerm.deleteMany({ where: { pendingPayment: { invoiceId: parsed.data.invoiceId } } });
-      await tx.pendingDealPayment.deleteMany({ where: { invoiceId: parsed.data.invoiceId } });
+      // Jadwal pembayaran tetap disimpan pada invoice batal sebagai arsip dan prefill
+      // form revisi; dokumen batal tidak bisa menerbitkan atau menagih pembayaran.
       // Pengiriman WhatsApp yang belum jalan dibatalkan agar invoice batal tidak terkirim
       // (worker juga menolak job yang invoice-nya bukan ISSUED lagi).
       const pendingJobs = await tx.whatsAppAutomationJob.findMany({

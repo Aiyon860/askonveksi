@@ -297,6 +297,7 @@ export function InvoiceForm({
   submitLabel,
   formId,
   hideSubmit = false,
+  requireSchedule = false,
   onReadyChange,
   onPendingChange,
   paymentMethodOptions,
@@ -312,6 +313,8 @@ export function InvoiceForm({
   formId?: string;
   /** Section revisi menaruh tombol simpan di header, jadi tombol bawaan disembunyikan. */
   hideSubmit?: boolean;
+  /** Revisi invoice terbit/batal wajib menyertakan jadwal pembayaran. */
+  requireSchedule?: boolean;
   onReadyChange?: (ready: boolean) => void;
   onPendingChange?: (pending: boolean) => void;
 }) {
@@ -411,10 +414,8 @@ export function InvoiceForm({
     const previous = previousFilledDueAt(index) || scheduleBaseline;
     return !previous || term.dueAt >= addJakartaDays(previous, 1);
   });
-  const scheduleReady = !scheduleActive
-    || (collectibleAmount <= 0
-      ? false
-      : effectiveLunas || (Math.abs(scheduleDifference) < 0.005 && datesReady));
+  const scheduleValid = collectibleAmount > 0 && (effectiveLunas || (Math.abs(scheduleDifference) < 0.005 && datesReady));
+  const scheduleReady = scheduleActive ? scheduleValid : !requireSchedule;
   const deadlineBaselineLabel = initialDueAt ? `deadline DP (${initialDueAt})` : dueAt ? `jatuh tempo (${dueAt})` : "jatuh tempo";
 
   // Callback parent selalu setter stabil; ref diperbarui di effect supaya tidak menulis
@@ -669,7 +670,7 @@ export function InvoiceForm({
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="min-w-0">
               <p className="text-sm font-medium">Jadwal pembayaran</p>
-              <p className="mt-1 text-xs text-muted-foreground">Opsional saat simpan; wajib diatur sebelum invoice diterbitkan.</p>
+              <p className="mt-1 text-xs text-muted-foreground">{requireSchedule ? "Wajib diisi untuk revisi invoice ini." : "Opsional saat simpan; wajib diatur sebelum invoice diterbitkan."}</p>
             </div>
             <div className="w-full sm:w-56">
               <Field>

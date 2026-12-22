@@ -26,6 +26,7 @@ import { getCurrentActor } from "@/lib/auth/session";
 import { getOpportunityDetail, getOpportunityDocumentHistory, getPurchaseOrderNoPreview } from "@/lib/crm/data";
 import { decorationMethodsLabel, effectiveRosterExtraLabel, GARMENT_TYPE_LABEL, INVOICE_STATUS_LABEL, parseOpportunityDetailTab, PAYMENT_KIND_LABEL, PURCHASE_ORDER_STATUS_LABEL, type OpportunityDetailTab } from "@/lib/crm/constants";
 import { formatPurchaseOrderRevisionNo } from "@/lib/crm/document-numbers";
+import { carryInvoiceItemsToGroups, groupPurchaseOrderInvoiceItems } from "@/lib/crm/invoice-grouping";
 import { formatCurrency, formatDate } from "@/lib/crm/format";
 import { findGarmentSizeByName } from "@/lib/crm/size-aliases";
 import { numericCellClass } from "@/lib/table-alignment";
@@ -146,6 +147,45 @@ async function OpportunityContent({ id, initialTab, historyPage, documentId }: {
   const cancelledPo = opportunity.purchaseOrders.find((item) => item.status === "CANCELLED");
   const invoiceDraft = opportunity.invoices.find((item) => item.status === "DRAFT");
   const cancelledInvoice = opportunity.invoices.find((item) => item.status === "CANCELLED");
+  // Invoice terakhir yang sudah tidak aktif dipakai sebagai prefill form invoice baru,
+  // termasuk setelah revisi PO (upsize) yang mengganti id produk PO.
+  const priorInvoice = opportunity.invoices.find((item) => item.status === "CANCELLED" || item.status === "SUPERSEDED");
+  const carriedInvoiceValues = (() => {
+    if (!agreedPo || !priorInvoice) return undefined;
+    const groups = groupPurchaseOrderInvoiceItems(agreedPo);
+    return {
+      notes: priorInvoice.notes ?? "",
+      paymentMethodLabel: priorInvoice.snapshotPaymentMethodLabel ?? "",
+      dueAt: priorInvoice.dueAt?.toISOString().slice(0, 10) ?? "",
+      schedule: priorInvoice.pendingPayment
+        ? {
+            kind: priorInvoice.pendingPayment.kind,
+            initialValueType: priorInvoice.pendingPayment.initialValueType,
+            initialValue: priorInvoice.pendingPayment.initialValue.toString(),
+            initialDueAt: priorInvoice.pendingPayment.initialDueAt?.toISOString().slice(0, 10) ?? "",
+            terms: priorInvoice.pendingPayment.terms.map((term) => ({ value: term.value.toString(), dueAt: term.dueAt?.toISOString().slice(0, 10) ?? "" })),
+          }
+        : undefined,
+      discountType: priorInvoice.discountType,
+      discountPercent: priorInvoice.discountValue.toString(),
+      discountNominal: priorInvoice.discountNominal.toString(),
+      taxPercent: priorInvoice.taxPercent?.toString() ?? "0",
+      addons: [
+        ...priorInvoice.addons.map((addon) => ({ label: addon.label, description: addon.description ?? "", amount: addon.unitAmount.toString(), qty: addon.qty })),
+        ...priorInvoice.items.flatMap((item) => item.addons.map((addon) => ({ label: addon.label, description: addon.description ?? "", amount: addon.unitAmount.toString(), qty: addon.qty }))),
+      ],
+      items: carryInvoiceItemsToGroups(groups, priorInvoice.items.map((item) => ({
+        purchaseOrderItemId: item.purchaseOrderItemId ?? "",
+        productName: item.productName ?? "",
+        description: item.description,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice.toString(),
+        discountType: item.discountType,
+        discountPercent: item.discountPercent?.toString() ?? "0",
+        discountNominal: item.discountAmount?.toString() ?? "0",
+      }))),
+    };
+  })();
   const issuedInvoice = opportunity.invoices.find((item) => item.status === "ISSUED" && item.purchaseOrderId === agreedPo?.id);
   const scheduledPayment = invoiceDraft ? undefined : issuedInvoice?.pendingPayment;
   const readyForDeal = Boolean(agreedPo && issuedInvoice && !poDraft && !invoiceDraft);
@@ -406,6 +446,7 @@ async function OpportunityContent({ id, initialTab, historyPage, documentId }: {
                 <InvoiceForm
                   opportunityId={opportunity.id}
                   purchaseOrder={invoicePo}
+                  initialValues={carriedInvoiceValues}
                   paymentMethodOptions={paymentMethodOptions}
                 />
               ) : null}
