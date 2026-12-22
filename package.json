@@ -99,7 +99,10 @@
       "effect": "3.22.1"
     },
     "prisma": {
-      "mysql2": "3.24.4"
+      "mysql2": "3.27.0"
+    },
+    "sharp": {
+      "semver": "7.8.6"
     },
     "fast-uri": "3.1.9",
     "readdir-glob": {
