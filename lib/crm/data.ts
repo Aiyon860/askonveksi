@@ -2018,7 +2018,9 @@ const getCachedInvoices = unstable_cache(
             : item.salesOrder.payment && item.salesOrder.payment.transactions.length
               ? "PARTIAL" as const
               : "UNPAID" as const
-          : item.pendingPayment?.kind === "DP"
+          : item.status === "CANCELLED"
+            ? "UNSCHEDULED" as const
+            : item.pendingPayment?.kind === "DP"
             ? "PENDING_DP" as const
             : item.pendingPayment?.kind === "LUNAS"
               ? "PENDING_LUNAS" as const

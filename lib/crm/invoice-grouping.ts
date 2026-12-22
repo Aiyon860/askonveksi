@@ -238,3 +238,111 @@ export function buildInvoiceProductRows(groups: InvoiceProductGroup[], savedItem
   });
   return rows;
 }
+
+export type CarriedInvoiceItem = {
+  purchaseOrderItemId: string;
+  productName: string;
+  description: string;
+  quantity: number;
+  unitPrice: string;
+  discountType: "PERCENTAGE" | "NOMINAL";
+  discountPercent: string;
+  discountNominal: string;
+};
+
+/**
+ * Salin baris invoice lama ke produk PO aktif, misalnya setelah revisi PO (upsize).
+ * Baris dicocokkan lewat id produk PO, lalu nama, lalu urutan. Produk yang cocok
+ * lewat id mempertahankan qty invoice lama; produk yang cocok lewat nama/urutan
+ * memakai qty PO aktif agar perubahan ukuran/jumlah ikut terpakai.
+ */
+export function carryInvoiceItemsToGroups(groups: InvoiceProductGroup[], savedItems: InvoiceSavedRow[]): CarriedInvoiceItem[] {
+  const groupByKey = new Map(groups.map((group) => [group.key, group]));
+  const groupByName = new Map(groups.map((group) => [normalizeProductName(group.productName), group]));
+  const hasSourceKeys = savedItems.some((item) => Boolean((item.purchaseOrderItemId ?? "").trim()));
+  const usedGroups = new Set<string>();
+  type Entry =
+    | { kind: "group"; group: InvoiceProductGroup; items: InvoiceSavedRow[]; useGroupQuantity: boolean }
+    | { kind: "extra"; item: InvoiceSavedRow };
+  const entries: Entry[] = [];
+  const groupEntries = new Map<string, Extract<Entry, { kind: "group" }>>();
+  const unmatchedPoItems: InvoiceSavedRow[] = [];
+
+  function assignGroup(group: InvoiceProductGroup, item: InvoiceSavedRow, useGroupQuantity: boolean) {
+    usedGroups.add(group.key);
+    const existing = groupEntries.get(group.key);
+    if (existing) {
+      existing.items.push(item);
+      return;
+    }
+    const entry: Entry = { kind: "group", group, items: [item], useGroupQuantity };
+    groupEntries.set(group.key, entry);
+    entries.push(entry);
+  }
+
+  for (const item of savedItems) {
+    const sourceKey = (item.purchaseOrderItemId ?? "").trim();
+    const byKey = sourceKey ? groupByKey.get(sourceKey) : undefined;
+    if (byKey && !usedGroups.has(byKey.key)) {
+      assignGroup(byKey, item, false);
+      continue;
+    }
+    const byName = groupByName.get(normalizeProductName(item.productName));
+    if (byName && !usedGroups.has(byName.key)) {
+      assignGroup(byName, item, true);
+      continue;
+    }
+    if ((hasSourceKeys && sourceKey) || !hasSourceKeys) {
+      unmatchedPoItems.push(item);
+    } else {
+      entries.push({ kind: "extra", item });
+    }
+  }
+
+  // Produk PO yang berganti id (revisi PO) tapi jumlahnya sama dicocokkan lewat urutan.
+  const unusedGroups = groups.filter((group) => !usedGroups.has(group.key));
+  if (unmatchedPoItems.length && unmatchedPoItems.length === unusedGroups.length) {
+    unmatchedPoItems.forEach((item, index) => assignGroup(unusedGroups[index], item, true));
+  } else {
+    for (const item of unmatchedPoItems) entries.push({ kind: "extra", item });
+  }
+
+  const carried: CarriedInvoiceItem[] = entries.map((entry) => {
+    if (entry.kind === "extra") {
+      const item = entry.item;
+      return {
+        purchaseOrderItemId: "",
+        productName: item.productName ?? "",
+        description: item.description ?? "",
+        quantity: item.quantity && item.quantity > 0 ? item.quantity : 1,
+        ...savedPricing([item]),
+      };
+    }
+    const saved = entry.items;
+    const savedQuantity = saved.reduce((sum, item) => sum + (item.quantity ?? 0), 0);
+    const quantity = entry.useGroupQuantity ? entry.group.quantity : (savedQuantity > 0 ? savedQuantity : entry.group.quantity);
+    return {
+      purchaseOrderItemId: entry.group.key,
+      productName: saved[0]?.productName?.trim() || entry.group.productName,
+      description: saved[0]?.description ?? "",
+      quantity,
+      ...savedPricing(saved),
+    };
+  });
+
+  // Produk PO baru yang belum punya baris lama tetap tampil dengan harga kosong.
+  for (const group of groups) {
+    if (usedGroups.has(group.key)) continue;
+    carried.push({
+      purchaseOrderItemId: group.key,
+      productName: group.productName,
+      description: "",
+      quantity: group.quantity,
+      unitPrice: "",
+      discountType: "PERCENTAGE",
+      discountPercent: "",
+      discountNominal: "",
+    });
+  }
+  return carried;
+}

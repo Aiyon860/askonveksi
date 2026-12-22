@@ -183,7 +183,7 @@ export function InvoiceWorkflowSection({
                       invoiceStatus === "ISSUED"
                         ? hasSalesOrder
                           ? "Belum ada pembayaran DP/Lunas pada Sales Order, jadi invoice masih dapat dibatalkan. Sales Order dan Work Order ikut dibatalkan, peluang kembali ke Negosiasi, dan PO dapat direvisi."
-                          : "Invoice terbit ini belum memiliki Sales Order, jadi masih dapat dibatalkan. Nomor invoice menjadi tidak berlaku, jadwal pembayarannya dilepas, dan PO dapat direvisi setelahnya. Invoice tidak dapat diterbitkan ulang."
+                          : "Invoice terbit ini belum memiliki Sales Order, jadi masih dapat dibatalkan. Nomor invoice menjadi tidak berlaku, jadwal pembayaran tetap tersimpan untuk revisi berikutnya, dan PO dapat direvisi setelahnya. Invoice tidak dapat diterbitkan ulang."
                         : "Invoice akan berstatus Dibatalkan dan tidak dapat diterbitkan lagi. Perubahan hanya pada status dan audit log; data lain tidak diubah."
                     }
                   />
@@ -204,6 +204,7 @@ export function InvoiceWorkflowSection({
           purchaseOrder={purchaseOrder}
           initialValues={draftValues}
           sourceInvoiceId={invoiceId}
+          requireSchedule={invoiceStatus === "ISSUED" || invoiceStatus === "CANCELLED"}
           formId={revisionFormId}
           hideSubmit
           onReadyChange={setIsFormReady}
