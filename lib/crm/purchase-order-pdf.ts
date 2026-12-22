@@ -37,7 +37,7 @@ type PurchaseOrderPdfData = {
   snapshotBusinessEmail: string | null;
   snapshotBusinessAddress: string | null;
   opportunity: { customer: { name: string; companyName: string | null } };
-  items: Array<{ id: string; name: string; pola: string | null; material: string | null; baseColor: string | null; variationColor: string | null; garmentType: GarmentType | null; decorationMethods: string[]; designNotes: string | null; penjahitDeadline: Date | null; sampleQty: number; sampleSize: string | null; sampleSleeve: "PENDEK" | "PANJANG" | null; rosterExtraLabel: string | null; productCategory: { name: string } | null }>;
+  items: Array<{ id: string; name: string; pola: string | null; material: string | null; baseColor: string | null; variationColor: string | null; garmentType: GarmentType | null; decorationMethods: string[]; designNotes: string | null; penjahitDeadline: Date | null; sampleQty: number; sampleSize: string | null; sampleSleeve: "PENDEK" | "PANJANG" | null; sampleName: string | null; rosterExtraLabel: string | null; productCategory: { name: string } | null }>;
   sizes: Array<{ itemId: string; size: string; sleeveLength: "PENDEK" | "PANJANG"; quantity: number }>;
   rosterEntries: Array<{ itemId: string; memberId: string; name: string; jabatan?: string | null; size: string; sleeveLength: "PENDEK" | "PANJANG" }>;
 };
@@ -748,8 +748,26 @@ export async function createPurchaseOrderPdf(
    * bersama produk lain di halaman terakhir. Satu halaman memuat ROSTER_ROWS_PER_PAGE baris;
    * sisanya lanjut ke halaman berikutnya dengan judul "lanjutan".
    */
-  function drawRosterPages(entries: PurchaseOrderPdfData["rosterEntries"], productName: string | null, extraLabel?: string | null) {
-    if (!entries.length) return;
+  function drawRosterPages(
+    entries: PurchaseOrderPdfData["rosterEntries"],
+    productName: string | null,
+    extraLabel?: string | null,
+    sample?: { name: string | null; size: string | null; sleeve: "PENDEK" | "PANJANG" | null },
+  ) {
+    // Nama sample hanya ditambahkan ke roster PDF penjahit, sebagai baris terakhir
+    // produk itu (urut sesuai produk); dokumen customer tidak pernah memuatnya.
+    const sampleEntry = variant === "penjahit" && sample?.name?.trim()
+      ? [{
+          itemId: "",
+          memberId: "SAMPLE",
+          name: sample.name.trim(),
+          jabatan: null,
+          size: sample.size?.trim() || "-",
+          sleeveLength: sample.sleeve,
+        }]
+      : [];
+    const rows: Array<{ itemId: string; memberId: string; name: string; jabatan?: string | null; size: string; sleeveLength: "PENDEK" | "PANJANG" | null }> = [...entries, ...sampleEntry];
+    if (!rows.length) return;
     // Tanpa kolom "Produk": satu halaman roster hanya untuk satu produk, jadi nama produk
     // cukup di judul dan kolom Nama mendapat ruang lebih lebar.
     // Kolom tambahan hanya dicetak bila minimal satu baris mengisinya; baris lain diberi "-"
@@ -773,11 +791,11 @@ export async function createPurchaseOrderPdf(
           { key: "sleeve", header: "Lengan", x: 442, width: 81 },
         ];
     const title = productName ? `ROSTER PEMAKAI — ${safe(productName.toUpperCase())}` : "ROSTER PEMAKAI";
-    for (let offset = 0; offset < entries.length; offset += ROSTER_ROWS_PER_PAGE) {
+    for (let offset = 0; offset < rows.length; offset += ROSTER_ROWS_PER_PAGE) {
       addPage();
       markUsed();
       const heading = clipPdfText(
-        offset === 0 ? `${title} (${entries.length})` : `${title} (lanjutan)`,
+        offset === 0 ? `${title} (${rows.length})` : `${title} (lanjutan)`,
         bold,
         15,
         CONTENT_WIDTH,
@@ -797,14 +815,14 @@ export async function createPurchaseOrderPdf(
         });
       });
       y -= TABLE_ROW_HEIGHT;
-      entries.slice(offset, offset + ROSTER_ROWS_PER_PAGE).forEach((entry) => {
+      rows.slice(offset, offset + ROSTER_ROWS_PER_PAGE).forEach((entry) => {
         page.drawRectangle({ x: margin, y: y - TABLE_ROW_HEIGHT, width: CONTENT_WIDTH, height: TABLE_ROW_HEIGHT, borderWidth: 0.5, borderColor: rgb(0.82, 0.82, 0.82) });
         const cells: Record<RosterColumn["key"], string> = {
           memberId: safe(entry.memberId),
           name: safe(entry.name),
           jabatan: safe(entry.jabatan?.trim() || "-"),
           size: safe(entry.size),
-          sleeve: entry.sleeveLength === "PENDEK" ? "Pendek" : "Panjang",
+          sleeve: entry.sleeveLength ? (entry.sleeveLength === "PENDEK" ? "Pendek" : "Panjang") : "-",
         };
         columns.forEach((column) => {
           const text = clipPdfText(cells[column.key], regular, MIN_FONT_SIZE, column.width - 8);
@@ -832,7 +850,11 @@ export async function createPurchaseOrderPdf(
       // Revisi: desain penjahit produk ini langsung mengikuti di halaman penuh berikutnya.
       drawPenjahitDesignSheet(item);
       // Roster ikut blok produknya, jadi halaman lanyard tidak lagi diselingi nama jersey.
-      drawRosterPages(data.rosterEntries.filter((entry) => entry.itemId === item.id), item.name, item.rosterExtraLabel);
+      drawRosterPages(data.rosterEntries.filter((entry) => entry.itemId === item.id), item.name, item.rosterExtraLabel, {
+        name: item.sampleName,
+        size: item.sampleSize,
+        sleeve: item.sampleSleeve,
+      });
     }
     // Revisi: lembar penutup "Total keseluruhan" dihapus untuk kedua varian (customer & penjahit) —
     // PDF berhenti setelah lembar produk terakhir.
@@ -868,6 +890,9 @@ export async function createPurchaseOrderPdf(
     showPerItem ? data.rosterEntries.filter((entry) => !rosterItemIds.has(entry.itemId)) : data.rosterEntries,
     showPerItem ? null : data.items[0]?.name ?? null,
     showPerItem ? null : data.items[0]?.rosterExtraLabel ?? null,
+    showPerItem
+      ? undefined
+      : { name: data.items[0]?.sampleName ?? null, size: data.items[0]?.sampleSize ?? null, sleeve: data.items[0]?.sampleSleeve ?? null },
   );
   // Buang halaman yang hanya memuat footer supaya PO tidak menyisakan halaman kosong.
   const keepPages = new Set(usedPages);
