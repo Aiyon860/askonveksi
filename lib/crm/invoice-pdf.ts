@@ -169,7 +169,11 @@ function makeFlow(startTop: number) {
 }
 
 function safeText(value: string) {
-  return value.replace(/[\r\n\t]+/g, " ").replace(/[^\x20-\x7e\xa0-\xff]/g, "?");
+  // Snapshot lama memakai pemisah em dash ("BNI — 0780..."); WinAnsi tidak memuatnya.
+  return value
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/\s*—\s*/g, ": ")
+    .replace(/[^\x20-\x7e\xa0-\xff]/g, "?");
 }
 
 /** Angka gaya invoice: 4.330.000,00 (id-ID, dua desimal). */
