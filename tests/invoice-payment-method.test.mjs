@@ -30,7 +30,7 @@ test("master menyaring metode tanpa deskripsi sebagai rekening", () => {
   const helper = masterData.slice(masterData.indexOf("export async function getInvoicePaymentMethodOptions"), masterData.indexOf("export async function getActiveGarmentSizes"));
   assert.match(helper, /where: \{ isActive: true \}/);
   assert.match(helper, /method\.description\?\.trim\(\)/);
-  assert.match(helper, /`\$\{method\.name\} — \$\{method\.description!\.trim\(\)\}`/);
+  assert.match(helper, /`\$\{method\.name\}: \$\{method\.description!\.trim\(\)\}`/);
   // Action menolak label yang tidak lagi ada di master.
   assert.match(actions, /Rekening tujuan tidak ditemukan di master metode pembayaran/);
   assert.match(actions, /options\.includes\(label\)/);

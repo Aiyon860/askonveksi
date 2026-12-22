@@ -152,7 +152,7 @@ export async function getInvoicePaymentMethodOptions() {
     select: { name: true, description: true },
     orderBy: [{ position: "asc" }, { name: "asc" }],
   });
-  return methods.filter((method) => method.description?.trim()).map((method) => `${method.name} — ${method.description!.trim()}`);
+  return methods.filter((method) => method.description?.trim()).map((method) => `${method.name}: ${method.description!.trim()}`);
 }
 
 export async function getActiveGarmentSizes() {
