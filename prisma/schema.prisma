@@ -843,6 +843,9 @@ model PurchaseOrderItem {
   sampleQty          Int                       @default(1)
   sampleSize         String?                   @db.VarChar(40)
   sampleSleeve       SleeveLength?
+  // Nama yang dicetak pada sampel (mis. nama pemain jersey atau nama jabatan seragam);
+  // hanya tampil di tabel roster PDF penjahit, tidak di dokumen PO customer.
+  sampleName         String?                   @db.VarChar(160)
   // Label kolom tambahan roster produk ini (nilai tetap di PurchaseOrderRosterEntry.jabatan);
   // null = memakai label generik "Keterangan".
   rosterExtraLabel   String?                   @db.VarChar(24)

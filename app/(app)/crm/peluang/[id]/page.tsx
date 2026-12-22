@@ -397,6 +397,7 @@ async function OpportunityContent({ id, initialTab, historyPage, documentId }: {
                       sampleQty: item.sampleQty,
                       sampleSize: item.sampleSize ?? null,
                       sampleSleeve: item.sampleSleeve ?? null,
+                      sampleName: item.sampleName ?? null,
                       // Revisi: beberapa gambar per produk; fallback ke kolom tunggal lama.
                       designs: item.designs.length
                         ? item.designs.map((design) => ({ id: design.id, name: design.originalName }))

@@ -2200,6 +2200,7 @@ export async function updatePurchaseOrderDraftAction(_prevState: FormActionState
             sampleQty: true,
             sampleSize: true,
             sampleSleeve: true,
+            sampleName: true,
             designs: { orderBy: { position: "asc" }, select: { position: true, path: true, originalName: true, contentType: true, sizeBytes: true } },
           },
         });
@@ -2220,6 +2221,7 @@ export async function updatePurchaseOrderDraftAction(_prevState: FormActionState
             sampleQty: previousItems[position]?.sampleQty ?? 1,
             sampleSize: previousItems[position]?.sampleSize ?? null,
             sampleSleeve: previousItems[position]?.sampleSleeve ?? null,
+            sampleName: previousItems[position]?.sampleName ?? null,
             productCategoryId: itemCategories[position]?.productCategoryId ?? null,
             garmentType: itemCategories[position]?.garmentType ?? category.garmentType,
             decorationMethods: [...new Set(item.decorationMethods)],
@@ -2421,8 +2423,8 @@ export async function recordPurchaseOrderDepositAction(_prevState: CrmActionStat
  * Aksi terpisah dari form PO supaya data customer tidak ikut tersentuh dan alur
  * revisi PO tidak terpicu.
  * Kunci form per item: `deadline-<itemId>` ("" = kosong), `designs-<itemId>` (0..n file),
- * `sampleQty-<itemId>`, `sampleSize-<itemId>` (maks 40 karakter), `sampleSleeve-<itemId>`
- * (PENDEK|PANJANG, menentukan baris tabel ukuran PDF penjahit). Ketiganya opsional dan selalu
+ * `sampleName-<itemId>` (maks 160 karakter), `sampleQty-<itemId>`, `sampleSize-<itemId>` (maks 40 karakter), `sampleSleeve-<itemId>`
+ * (PENDEK|PANJANG, menentukan baris tabel ukuran PDF penjahit). Semuanya opsional dan selalu
  * terkirim: disimpan apa adanya, termasuk kosong / 0 / terisi sebagian. Tanpa kunci QTY,
  * ketiga field sample tidak diubah.
  * Hapus per gambar: `removeDesign-<designId>` = "1".
@@ -2470,6 +2472,7 @@ export async function savePenjahitPlanAction(_prevState: CrmActionState, formDat
             sampleQty: true,
             sampleSize: true,
             sampleSleeve: true,
+            sampleName: true,
             designs: { orderBy: { position: "asc" }, select: { id: true, position: true, path: true } },
           },
         },
@@ -2484,6 +2487,7 @@ export async function savePenjahitPlanAction(_prevState: CrmActionState, formDat
     const sampleQtys = new Map<string, number>();
     const sampleSizes = new Map<string, string | null>();
     const sampleSleeves = new Map<string, "PENDEK" | "PANJANG" | null>();
+    const sampleNames = new Map<string, string | null>();
     const uploads: PenjahitDesignUpload[] = [];
     // Desain yang dihapus per id (bukan per item) karena satu item boleh punya banyak gambar.
     const removals: Array<{ designId: string; itemId: string; oldPath: string }> = [];
@@ -2505,9 +2509,12 @@ export async function savePenjahitPlanAction(_prevState: CrmActionState, formDat
         const size = typeof rawSampleSize === "string" ? rawSampleSize.trim().slice(0, 40) : "";
         const rawSampleSleeve = formData.get(`sampleSleeve-${item.id}`);
         const sleeve = rawSampleSleeve === "PENDEK" || rawSampleSleeve === "PANJANG" ? rawSampleSleeve : null;
+        const rawSampleName = formData.get(`sampleName-${item.id}`);
+        const sampleName = typeof rawSampleName === "string" ? rawSampleName.trim().slice(0, 160) : "";
         sampleQtys.set(item.id, Math.min(qty, 9999));
         sampleSizes.set(item.id, size || null);
         sampleSleeves.set(item.id, sleeve);
+        sampleNames.set(item.id, sampleName || null);
       }
 
       const files = formData.getAll(`designs-${item.id}`).filter((entry): entry is File => entry instanceof File && entry.size > 0);
@@ -2532,7 +2539,7 @@ export async function savePenjahitPlanAction(_prevState: CrmActionState, formDat
       }
       for (const file of files) uploads.push(await preparePenjahitDesign(file, item.id));
     }
-    if (!deadlines.size && !sampleQtys.size && !sampleSizes.size && !sampleSleeves.size && !uploads.length && !removals.length && !legacyRemovals.length) throw new UserFacingError("Tidak ada perubahan untuk disimpan.");
+    if (!deadlines.size && !sampleQtys.size && !sampleSizes.size && !sampleSleeves.size && !sampleNames.size && !uploads.length && !removals.length && !legacyRemovals.length) throw new UserFacingError("Tidak ada perubahan untuk disimpan.");
 
     const storage = erpStorage(PO_DESIGNS_BUCKET);
     try {
@@ -2572,6 +2579,7 @@ export async function savePenjahitPlanAction(_prevState: CrmActionState, formDat
           const hasSampleQty = sampleQtys.has(item.id);
           const hasSampleSize = sampleSizes.has(item.id);
           const hasSampleSleeve = sampleSleeves.has(item.id);
+          const hasSampleName = sampleNames.has(item.id);
           const uploadedHere = uploads.filter((upload) => upload.itemId === item.id);
           const removedLegacy = legacyRemovals.some((removal) => removal.itemId === item.id)
             || removals.some((removal) => removal.itemId === item.id && removal.oldPath === item.penjahitDesignPath);
@@ -2586,7 +2594,7 @@ export async function savePenjahitPlanAction(_prevState: CrmActionState, formDat
             : removedLegacy
               ? { penjahitDesignPath: null, penjahitDesignName: null, penjahitDesignType: null }
               : {};
-          if (!hasDeadline && !hasSampleQty && !hasSampleSize && !hasSampleSleeve && !uploadedHere.length && !removedLegacy) continue;
+          if (!hasDeadline && !hasSampleQty && !hasSampleSize && !hasSampleSleeve && !hasSampleName && !uploadedHere.length && !removedLegacy) continue;
           await tx.purchaseOrderItem.update({
             where: { id: item.id },
             data: {
@@ -2594,16 +2602,18 @@ export async function savePenjahitPlanAction(_prevState: CrmActionState, formDat
               ...(hasSampleQty ? { sampleQty: sampleQtys.get(item.id)! } : {}),
               ...(hasSampleSize ? { sampleSize: sampleSizes.get(item.id) ?? null } : {}),
               ...(hasSampleSleeve ? { sampleSleeve: sampleSleeves.get(item.id)! } : {}),
+              ...(hasSampleName ? { sampleName: sampleNames.get(item.id) ?? null } : {}),
               ...designFields,
             },
           });
         }
-        await audit(tx, actor, "PurchaseOrder", purchaseOrder.id, "PENJAHIT_PLAN_UPDATED", ["penjahitDeadline", "sampleQty", "sampleSize", "sampleSleeve", "penjahitDesign"], {
+        await audit(tx, actor, "PurchaseOrder", purchaseOrder.id, "PENJAHIT_PLAN_UPDATED", ["penjahitDeadline", "sampleQty", "sampleSize", "sampleSleeve", "sampleName", "penjahitDesign"], {
           purchaseOrderNo: purchaseOrder.purchaseOrderNo,
           deadlineCount: deadlines.size,
           sampleQtyCount: sampleQtys.size,
           sampleSizeCount: sampleSizes.size,
           sampleSleeveCount: sampleSleeves.size,
+          sampleNameCount: sampleNames.size,
           uploadCount: uploads.length,
           removalCount: removals.length + legacyRemovals.length,
         });
@@ -2743,6 +2753,7 @@ export async function createPurchaseOrderRevisionAction(_prevState: FormActionSt
                 sampleQty: true,
                 sampleSize: true,
                 sampleSleeve: true,
+                sampleName: true,
                 designs: { orderBy: { position: "asc" }, select: { position: true, path: true, originalName: true, contentType: true, sizeBytes: true } },
               },
             },
@@ -2899,6 +2910,7 @@ export async function createPurchaseOrderRevisionAction(_prevState: FormActionSt
                 sampleQty: sourceById.get(item.key)?.sampleQty ?? 0,
                 sampleSize: sourceById.get(item.key)?.sampleSize ?? null,
                 sampleSleeve: sourceById.get(item.key)?.sampleSleeve ?? null,
+                sampleName: sourceById.get(item.key)?.sampleName ?? null,
                 productCategoryId: itemCategories[position]?.productCategoryId ?? null,
                 garmentType: itemCategories[position]?.garmentType ?? category.garmentType,
                 decorationMethods: [...new Set(item.decorationMethods)],

@@ -27,6 +27,8 @@ export type PenjahitPlanItem = {
   sampleSize: string | null;
   /** Lengan yang menerima qty sampel di tabel ukuran PDF penjahit; null = data lama. */
   sampleSleeve: "PENDEK" | "PANJANG" | null;
+  /** Nama yang dicetak pada sampel (nama pemain jersey / nama jabatan seragam); opsional. */
+  sampleName: string | null;
 };
 
 /** Batas gambar desain penjahit per produk — sinkron dengan `PENJAHIT_DESIGN_MAX_PER_ITEM` di action. */
@@ -40,7 +42,7 @@ function hasStoredSample(item: PenjahitPlanItem) {
 
 /** Ukuran & lengan tersimpan apa adanya; ketiganya opsional sehingga isian sebagian tetap tampil lagi saat dialog dibuka. */
 function storedSample(item: PenjahitPlanItem) {
-  return { size: (item.sampleSize ?? "").trim(), sleeve: item.sampleSleeve ?? "" };
+  return { name: (item.sampleName ?? "").trim(), size: (item.sampleSize ?? "").trim(), sleeve: item.sampleSleeve ?? "" };
 }
 
 /** Semua field sampel opsional: satu-satunya aturan adalah QTY bilangan bulat ≥ 0 (kosong = 0). */
@@ -206,7 +208,18 @@ export function PenjahitPlanSection({
                   <p className="text-xs text-muted-foreground">PNG atau JPG, maksimal 5 MB per gambar. Gambar baru ditambahkan, bukan menimpa. Untuk hasil terbesar, buat di Canva 1680×2400 px (portrait, isi penuh frame tanpa margin putih); tiap gambar jadi satu halaman PDF.</p>
                 </Field>
               </div>
-              <div className="mt-3 grid gap-3 sm:grid-cols-3">
+              <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <Field>
+                  <FieldLabel htmlFor={`penjahit-sample-name-${item.id}`}>Nama sample</FieldLabel>
+                  <Input
+                    id={`penjahit-sample-name-${item.id}`}
+                    name={`sampleName-${item.id}`}
+                    type="text"
+                    maxLength={160}
+                    defaultValue={storedSample(item).name}
+                    placeholder="Opsional"
+                  />
+                </Field>
                 <Field>
                   <FieldLabel htmlFor={`penjahit-sample-qty-${item.id}`}>QTY sample (opsional)</FieldLabel>
                   <Input
@@ -250,7 +263,8 @@ export function PenjahitPlanSection({
                 </Field>
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
-                Semua isian sampel bersifat opsional: QTY boleh kosong atau 0, ukuran dan lengan boleh kosong, dan boleh diisi sebagian.
+                Semua isian sampel bersifat opsional: nama, QTY, ukuran, dan lengan boleh kosong, dan boleh diisi sebagian.
+                Nama sample tampil sebagai baris sampel di tabel roster PDF penjahit saja (tidak di PDF customer).
                 Sampel hanya dicetak di NOTE PDF penjahit bila ukuran terisi dan QTY lebih dari 0 (sebagai &quot;SAMPLE SIZE ... JML ...&quot;,
                 tidak dicetak di PDF customer); lengan menentukan baris PENDEK/PANJANG yang menerima qty sampel, bila kosong sampel ikut
                 baris ukuran yang ada.
