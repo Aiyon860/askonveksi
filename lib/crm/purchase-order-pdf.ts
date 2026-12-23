@@ -757,10 +757,10 @@ export async function createPurchaseOrderPdf(
     // Nama sample hanya ditambahkan ke roster PDF penjahit, disisipkan ke kelompok
     // ukuran yang sama (mis. size M di area M), bukan baris terpisah di akhir;
     // dokumen customer tidak pernah memuatnya.
-    const sampleEntry = variant === "penjahit" && sample?.name?.trim()
+    const sampleEntry: Array<{ itemId: string; memberId: string; name: string; jabatan: string | null; size: string; sleeveLength: "PENDEK" | "PANJANG" | null }> = variant === "penjahit" && sample?.name?.trim()
       ? [{
           itemId: "",
-          memberId: "SAMPLE",
+          memberId: "",
           name: sample.name.trim(),
           jabatan: null,
           size: sample.size?.trim() || "-",
@@ -778,7 +778,21 @@ export async function createPurchaseOrderPdf(
         if (nextIndex >= 0) sampleInsertAt = nextIndex;
       }
     }
-    const rows: Array<{ itemId: string; memberId: string; name: string; jabatan?: string | null; size: string; sleeveLength: "PENDEK" | "PANJANG" | null }> = [...entries.slice(0, sampleInsertAt), ...sampleEntry, ...entries.slice(sampleInsertAt)];
+    // Nomor urut mengikuti posisi akhir: baris sample memakai nomor posisinya,
+    // dan ID numerik sesudahnya bergeser satu agar tetap berurutan tanpa "SAMPLE".
+    const sampleNumber = sampleInsertAt + 1;
+    if (sampleEntry.length) sampleEntry[0].memberId = String(sampleNumber);
+    const rows: Array<{ itemId: string; memberId: string; name: string; jabatan?: string | null; size: string; sleeveLength: "PENDEK" | "PANJANG" | null }> = sampleEntry.length
+      ? [
+          ...entries.slice(0, sampleInsertAt),
+          ...sampleEntry,
+          ...entries.slice(sampleInsertAt).map((entry) => {
+            const trimmed = entry.memberId.trim();
+            const numeric = /^\d+$/.test(trimmed) ? Number(trimmed) : null;
+            return numeric !== null && numeric >= sampleNumber ? { ...entry, memberId: String(numeric + 1) } : entry;
+          }),
+        ]
+      : entries;
     if (!rows.length) return;
     // Tanpa kolom "Produk": satu halaman roster hanya untuk satu produk, jadi nama produk
     // cukup di judul dan kolom Nama mendapat ruang lebih lebar.
