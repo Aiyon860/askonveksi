@@ -117,8 +117,13 @@ test("TOTAL baris NOTE dan total lengan = order + sampel hanya di PDF penjahit",
 
 test("nama sample di roster penjahit disisipkan ke kelompok ukurannya, bukan baris terpisah di akhir", () => {
   assert.match(pdf, /const lastSame = entries\.map\(\(entry\) => normalizeGarmentSizeName\(entry\.size\)\)\.lastIndexOf\(sampleSize\)/);
-  assert.match(pdf, /\[\.\.\.entries\.slice\(0, sampleInsertAt\), \.\.\.sampleEntry, \.\.\.entries\.slice\(sampleInsertAt\)\]/);
+  assert.match(pdf, /\.\.\.entries\.slice\(0, sampleInsertAt\),\s*\.\.\.sampleEntry,\s*\.\.\.entries\.slice\(sampleInsertAt\)\.map/);
   assert.doesNotMatch(pdf, /\[\.\.\.entries, \.\.\.sampleEntry\]/);
+  // Baris sample memakai nomor posisinya; ID numerik sesudahnya bergeser satu, tanpa label SAMPLE.
+  assert.match(pdf, /const sampleNumber = sampleInsertAt \+ 1;/);
+  assert.match(pdf, /sampleEntry\[0\]\.memberId = String\(sampleNumber\)/);
+  assert.match(pdf, /numeric >= sampleNumber \? \{ \.\.\.entry, memberId: String\(numeric \+ 1\) \}/);
+  assert.doesNotMatch(pdf, /memberId: "SAMPLE"/);
 });
 
 test("teks NOTE dicetak bold hitam (bukan abu-abu)", () => {
