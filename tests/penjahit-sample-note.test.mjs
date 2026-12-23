@@ -115,6 +115,12 @@ test("TOTAL baris NOTE dan total lengan = order + sampel hanya di PDF penjahit",
   assert.match(pdf, /String\(grandTotal\), \{[^\n]*size: MIN_FONT_SIZE/);
 });
 
+test("nama sample di roster penjahit disisipkan ke kelompok ukurannya, bukan baris terpisah di akhir", () => {
+  assert.match(pdf, /const lastSame = entries\.map\(\(entry\) => normalizeGarmentSizeName\(entry\.size\)\)\.lastIndexOf\(sampleSize\)/);
+  assert.match(pdf, /\[\.\.\.entries\.slice\(0, sampleInsertAt\), \.\.\.sampleEntry, \.\.\.entries\.slice\(sampleInsertAt\)\]/);
+  assert.doesNotMatch(pdf, /\[\.\.\.entries, \.\.\.sampleEntry\]/);
+});
+
 test("teks NOTE dicetak bold hitam (bukan abu-abu)", () => {
   assert.equal((pdf.match(/font: bold, color: rgb\(0\.12, 0\.12, 0\.12\)/g) ?? []).length >= 2, true);
   assert.doesNotMatch(pdf, /noteText, \{[^}]*font: regular, color: rgb\(0\.28, 0\.28, 0\.28\)/);
