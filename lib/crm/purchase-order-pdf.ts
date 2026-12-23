@@ -7,7 +7,7 @@ import type { Brand } from "@/lib/brand/config";
 import { DEFAULT_BRAND } from "@/lib/brand/config";
 import { decorationMethodsLabel, effectiveRosterExtraLabel, GARMENT_TYPE_LABEL } from "@/lib/crm/constants";
 import { MIN_FONT_SIZE, clipPdfText, wrapPdfText } from "@/lib/crm/pdf-typography";
-import { normalizeGarmentSizeName, sortGarmentSizeNames } from "@/lib/crm/size-aliases";
+import { compareGarmentSizeNames, normalizeGarmentSizeName, sortGarmentSizeNames } from "@/lib/crm/size-aliases";
 
 export type PurchaseOrderPdfVariant = "customer" | "penjahit";
 
@@ -754,8 +754,9 @@ export async function createPurchaseOrderPdf(
     extraLabel?: string | null,
     sample?: { name: string | null; size: string | null; sleeve: "PENDEK" | "PANJANG" | null },
   ) {
-    // Nama sample hanya ditambahkan ke roster PDF penjahit, sebagai baris terakhir
-    // produk itu (urut sesuai produk); dokumen customer tidak pernah memuatnya.
+    // Nama sample hanya ditambahkan ke roster PDF penjahit, disisipkan ke kelompok
+    // ukuran yang sama (mis. size M di area M), bukan baris terpisah di akhir;
+    // dokumen customer tidak pernah memuatnya.
     const sampleEntry = variant === "penjahit" && sample?.name?.trim()
       ? [{
           itemId: "",
@@ -766,7 +767,18 @@ export async function createPurchaseOrderPdf(
           sleeveLength: sample.sleeve,
         }]
       : [];
-    const rows: Array<{ itemId: string; memberId: string; name: string; jabatan?: string | null; size: string; sleeveLength: "PENDEK" | "PANJANG" | null }> = [...entries, ...sampleEntry];
+    const rawSampleSize = sample?.size?.trim();
+    let sampleInsertAt = entries.length;
+    if (sampleEntry.length && rawSampleSize) {
+      const sampleSize = normalizeGarmentSizeName(rawSampleSize);
+      const lastSame = entries.map((entry) => normalizeGarmentSizeName(entry.size)).lastIndexOf(sampleSize);
+      if (lastSame >= 0) sampleInsertAt = lastSame + 1;
+      else {
+        const nextIndex = entries.findIndex((entry) => compareGarmentSizeNames(entry.size, rawSampleSize) > 0);
+        if (nextIndex >= 0) sampleInsertAt = nextIndex;
+      }
+    }
+    const rows: Array<{ itemId: string; memberId: string; name: string; jabatan?: string | null; size: string; sleeveLength: "PENDEK" | "PANJANG" | null }> = [...entries.slice(0, sampleInsertAt), ...sampleEntry, ...entries.slice(sampleInsertAt)];
     if (!rows.length) return;
     // Tanpa kolom "Produk": satu halaman roster hanya untuk satu produk, jadi nama produk
     // cukup di judul dan kolom Nama mendapat ruang lebih lebar.
