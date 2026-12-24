@@ -60,6 +60,16 @@ export type FullDashboardData = {
     prevOmzet: string;
     omzetGrowth: number;
 
+    totalOmzetKotor: string;
+    totalOmzetKotorNum: number;
+    prevOmzetKotor: string;
+    omzetKotorGrowth: number;
+
+    totalKasMasuk: string;
+    totalKasMasukNum: number;
+    prevKasMasuk: string;
+    kasMasukGrowth: number;
+
     totalVolumePcs: number;
     prevVolumePcs: number;
     volumeGrowth: number;
@@ -327,6 +337,14 @@ function maskFinancialData(data: FullDashboardData): FullDashboardData {
       totalOmzetNum: 0,
       prevOmzet: MASKED_MONEY,
       omzetGrowth: 0,
+      totalOmzetKotor: MASKED_MONEY,
+      totalOmzetKotorNum: 0,
+      prevOmzetKotor: MASKED_MONEY,
+      omzetKotorGrowth: 0,
+      totalKasMasuk: MASKED_MONEY,
+      totalKasMasukNum: 0,
+      prevKasMasuk: MASKED_MONEY,
+      kasMasukGrowth: 0,
     },
     trendData: data.trendData.map((point) => ({ ...point, omzet: 0 })),
     leadSourceTable: data.leadSourceTable.map((row) => ({ ...row, revenue: MASKED_MONEY, revenueNum: 0 })),
@@ -385,6 +403,7 @@ export async function getDashboardFullAnalyticsData(params: DashboardQueryParams
   // Query mentah tidak melewati ekstensi Prisma, jadi filter brand ditulis eksplisit.
   const opportunityBrand = Prisma.sql`AND o."brand" = ${brand}::"Brand"`;
   const salesOrderBrand = Prisma.sql`AND so."brand" = ${brand}::"Brand"`;
+  const invoiceBrand = Prisma.sql`AND i."brand" = ${brand}::"Brand"`;
 
   const period = parsePeriodBounds(params);
   const selectedSourceId = typeof params.sourceId === "string" ? params.sourceId : "";
@@ -403,6 +422,20 @@ export async function getDashboardFullAnalyticsData(params: DashboardQueryParams
     : Prisma.empty;
   const prevOrderDateCondition = period.prevStart && period.prevEnd
     ? Prisma.sql`AND so."acceptedAt" >= ${period.prevStart} AND so."acceptedAt" < ${period.prevEnd}`
+    : Prisma.empty;
+
+  const invoiceDateCondition = period.start && period.end
+    ? Prisma.sql`AND i."issuedAt" >= ${period.start} AND i."issuedAt" < ${period.end}`
+    : Prisma.empty;
+  const prevInvoiceDateCondition = period.prevStart && period.prevEnd
+    ? Prisma.sql`AND i."issuedAt" >= ${period.prevStart} AND i."issuedAt" < ${period.prevEnd}`
+    : Prisma.empty;
+
+  const cashDateCondition = period.start && period.end
+    ? Prisma.sql`AND pt."paidAt" >= ${period.start} AND pt."paidAt" < ${period.end}`
+    : Prisma.empty;
+  const prevCashDateCondition = period.prevStart && period.prevEnd
+    ? Prisma.sql`AND pt."paidAt" >= ${period.prevStart} AND pt."paidAt" < ${period.prevEnd}`
     : Prisma.empty;
 
   const sourceFilterCondition = selectedSourceId
@@ -428,6 +461,8 @@ export async function getDashboardFullAnalyticsData(params: DashboardQueryParams
       totalDeal: number;
       totalOrder: number;
       totalOmzet: string;
+      totalOmzetKotor: string;
+      totalKasMasuk: string;
       totalPcs: number;
     }>>(Prisma.sql`
       SELECT
@@ -441,6 +476,12 @@ export async function getDashboardFullAnalyticsData(params: DashboardQueryParams
            INNER JOIN "Opportunity" o ON o.id = so."opportunityId"
            INNER JOIN "PurchaseOrder" po ON po.id = so."purchaseOrderId"
            WHERE so.status = 'ACTIVE' ${orderDateCondition} ${sourceFilterCondition} ${categoryFilterCondition} ${salesOrderBrand}) AS "totalOmzet",
+        (SELECT COALESCE(SUM(i.total), 0)::text FROM "Invoice" i
+           INNER JOIN "Opportunity" o ON o.id = i."opportunityId"
+           INNER JOIN "PurchaseOrder" po ON po.id = i."purchaseOrderId"
+           WHERE i.status = 'ISSUED' ${invoiceDateCondition} ${sourceFilterCondition} ${categoryFilterCondition} ${invoiceBrand}) AS "totalOmzetKotor",
+        (SELECT COALESCE(SUM(pt.amount), 0)::text FROM "PaymentTransaction" pt
+           WHERE pt.status = 'ACTIVE' ${cashDateCondition}) AS "totalKasMasuk",
         (SELECT COALESCE(SUM(soi.quantity), 0)::int FROM "SalesOrderItem" soi
            INNER JOIN "SalesOrder" so ON so.id = soi."salesOrderId"
            INNER JOIN "Opportunity" o ON o.id = so."opportunityId"
@@ -453,6 +494,8 @@ export async function getDashboardFullAnalyticsData(params: DashboardQueryParams
           totalDeal: number;
           totalOrder: number;
           totalOmzet: string;
+          totalOmzetKotor: string;
+          totalKasMasuk: string;
           totalPcs: number;
         }>>(Prisma.sql`
           SELECT
@@ -466,23 +509,33 @@ export async function getDashboardFullAnalyticsData(params: DashboardQueryParams
                INNER JOIN "Opportunity" o ON o.id = so."opportunityId"
                INNER JOIN "PurchaseOrder" po ON po.id = so."purchaseOrderId"
                WHERE so.status = 'ACTIVE' ${prevOrderDateCondition} ${sourceFilterCondition} ${categoryFilterCondition} ${salesOrderBrand}) AS "totalOmzet",
+            (SELECT COALESCE(SUM(i.total), 0)::text FROM "Invoice" i
+               INNER JOIN "Opportunity" o ON o.id = i."opportunityId"
+               INNER JOIN "PurchaseOrder" po ON po.id = i."purchaseOrderId"
+               WHERE i.status = 'ISSUED' ${prevInvoiceDateCondition} ${sourceFilterCondition} ${categoryFilterCondition} ${invoiceBrand}) AS "totalOmzetKotor",
+            (SELECT COALESCE(SUM(pt.amount), 0)::text FROM "PaymentTransaction" pt
+               WHERE pt.status = 'ACTIVE' ${prevCashDateCondition}) AS "totalKasMasuk",
             (SELECT COALESCE(SUM(soi.quantity), 0)::int FROM "SalesOrderItem" soi
                INNER JOIN "SalesOrder" so ON so.id = soi."salesOrderId"
                INNER JOIN "Opportunity" o ON o.id = so."opportunityId"
                INNER JOIN "PurchaseOrder" po ON po.id = so."purchaseOrderId"
                WHERE so.status = 'ACTIVE' ${prevOrderDateCondition} ${sourceFilterCondition} ${categoryFilterCondition} ${salesOrderBrand}) AS "totalPcs"
         `)
-      : Promise.resolve([{ totalLead: 0, totalDeal: 0, totalOrder: 0, totalOmzet: "0", totalPcs: 0 }]),
+      : Promise.resolve([{ totalLead: 0, totalDeal: 0, totalOrder: 0, totalOmzet: "0", totalOmzetKotor: "0", totalKasMasuk: "0", totalPcs: 0 }]),
   ]);
 
-  const curr = summaryCurrRows[0] ?? { totalLead: 0, totalDeal: 0, totalOrder: 0, totalOmzet: "0", totalPcs: 0 };
-  const prev = summaryPrevRows[0] ?? { totalLead: 0, totalDeal: 0, totalOrder: 0, totalOmzet: "0", totalPcs: 0 };
+  const curr = summaryCurrRows[0] ?? { totalLead: 0, totalDeal: 0, totalOrder: 0, totalOmzet: "0", totalOmzetKotor: "0", totalKasMasuk: "0", totalPcs: 0 };
+  const prev = summaryPrevRows[0] ?? { totalLead: 0, totalDeal: 0, totalOrder: 0, totalOmzet: "0", totalOmzetKotor: "0", totalKasMasuk: "0", totalPcs: 0 };
 
   const currWinRate = curr.totalLead > 0 ? (curr.totalDeal / curr.totalLead) * 100 : 0;
   const prevWinRate = prev.totalLead > 0 ? (prev.totalDeal / prev.totalLead) * 100 : 0;
 
   const totalOmzetNum = Number(curr.totalOmzet);
   const prevOmzetNum = Number(prev.totalOmzet);
+  const totalOmzetKotorNum = Number(curr.totalOmzetKotor);
+  const prevOmzetKotorNum = Number(prev.totalOmzetKotor);
+  const totalKasMasukNum = Number(curr.totalKasMasuk);
+  const prevKasMasukNum = Number(prev.totalKasMasuk);
 
   const summary = {
     totalLead: curr.totalLead,
@@ -501,6 +554,16 @@ export async function getDashboardFullAnalyticsData(params: DashboardQueryParams
     totalOmzetNum,
     prevOmzet: formatCurrency(prev.totalOmzet),
     omzetGrowth: calcGrowth(totalOmzetNum, prevOmzetNum),
+
+    totalOmzetKotor: formatCurrency(curr.totalOmzetKotor),
+    totalOmzetKotorNum,
+    prevOmzetKotor: formatCurrency(prev.totalOmzetKotor),
+    omzetKotorGrowth: calcGrowth(totalOmzetKotorNum, prevOmzetKotorNum),
+
+    totalKasMasuk: formatCurrency(curr.totalKasMasuk),
+    totalKasMasukNum,
+    prevKasMasuk: formatCurrency(prev.totalKasMasuk),
+    kasMasukGrowth: calcGrowth(totalKasMasukNum, prevKasMasukNum),
 
     totalVolumePcs: curr.totalPcs,
     prevVolumePcs: prev.totalPcs,

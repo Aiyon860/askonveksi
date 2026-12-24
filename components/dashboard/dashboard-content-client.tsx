@@ -82,7 +82,7 @@ type TrendSeries = {
 
 // Warna tetap per metrik supaya garis, lencana filter, dan tooltip selalu cocok.
 const TREND_SERIES: TrendSeries[] = [
-  { key: "omzet", dataKey: "omzet", label: "Omzet", color: "#10b981", axis: "currency" },
+  { key: "omzet", dataKey: "omzet", label: "Order Dibayar", color: "#10b981", axis: "currency" },
   { key: "order", dataKey: "orders", label: "Order", color: "#f59e0b", axis: "count" },
   { key: "lead", dataKey: "leads", label: "Lead", color: "#06b6d4", axis: "count" },
   { key: "pcs", dataKey: "pcs", label: "Pcs", color: "#9333ea", axis: "count" },
@@ -1004,7 +1004,7 @@ export function DashboardContentClient({ initialData }: { initialData: FullDashb
           </div>
         </div>
 
-        {/* Card 4: Total Omzet (Indigo Tint) — khusus Keuangan */}
+        {/* Card 4: Nilai Order Dibayar (Indigo Tint) — khusus Keuangan */}
         {canViewFinancialData && (
         <div className="relative flex flex-col justify-between rounded-2xl neu-card neu-card-indigo p-6">
           <div className="flex items-center justify-between">
@@ -1023,7 +1023,7 @@ export function DashboardContentClient({ initialData }: { initialData: FullDashb
             </div>
           </div>
           <div className="mt-5">
-            <p className="flex h-5 items-center text-base font-semibold text-slate-600 dark:text-slate-300">Total Omzet</p>
+            <p className="flex h-5 items-center text-base font-semibold text-slate-600 dark:text-slate-300">Nilai Order Dibayar</p>
             <div className="mt-1 flex h-11 items-baseline gap-1.5">
               <span className="truncate text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100" title={data.summary.totalOmzet}>
                 {data.summary.totalOmzet}
@@ -1031,7 +1031,71 @@ export function DashboardContentClient({ initialData }: { initialData: FullDashb
             </div>
           </div>
           <div className="mt-4 border-t border-indigo-200/60 pt-3 dark:border-indigo-900/30">
-            <p className="text-base text-slate-500 dark:text-slate-400">Total pendapatan dari semua order</p>
+            <p className="text-base text-slate-500 dark:text-slate-400">Total nilai order yang sudah dibayar (DP/Lunas)</p>
+          </div>
+        </div>
+        )}
+
+        {/* Card 4b: Omzet Kotor (Invoice Terbit) — khusus Keuangan */}
+        {canViewFinancialData && (
+        <div className="relative flex flex-col justify-between rounded-2xl neu-card neu-card-cyan p-6">
+          <div className="flex items-center justify-between">
+            <div className="flex size-14 items-center justify-center rounded-2xl neu-icon-cyan text-white">
+              <Receipt className="size-7" />
+            </div>
+            <div className="flex items-center gap-1.5 text-right">
+              <span className={cn(
+                "flex items-center text-base font-bold",
+                data.summary.omzetKotorGrowth >= 0 ? "text-emerald-600" : "text-rose-600"
+              )}>
+                {data.summary.omzetKotorGrowth >= 0 ? <ArrowUpRight className="size-4" /> : <ArrowDownRight className="size-4" />}
+                {Math.abs(data.summary.omzetKotorGrowth)}%
+              </span>
+              <span className="text-base font-medium text-slate-400">vs. lalu</span>
+            </div>
+          </div>
+          <div className="mt-5">
+            <p className="flex h-5 items-center text-base font-semibold text-slate-600 dark:text-slate-300">Omzet Kotor (Invoice Terbit)</p>
+            <div className="mt-1 flex h-11 items-baseline gap-1.5">
+              <span className="truncate text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100" title={data.summary.totalOmzetKotor}>
+                {data.summary.totalOmzetKotor}
+              </span>
+            </div>
+          </div>
+          <div className="mt-4 border-t border-cyan-200/60 pt-3 dark:border-cyan-900/30">
+            <p className="text-base text-slate-500 dark:text-slate-400">Total invoice terbit, termasuk yang belum dibayar</p>
+          </div>
+        </div>
+        )}
+
+        {/* Card 4c: Kas Masuk — khusus Keuangan */}
+        {canViewFinancialData && (
+        <div className="relative flex flex-col justify-between rounded-2xl neu-card neu-card-emerald p-6">
+          <div className="flex items-center justify-between">
+            <div className="flex size-14 items-center justify-center rounded-2xl neu-icon-emerald text-white">
+              <Wallet className="size-7" />
+            </div>
+            <div className="flex items-center gap-1.5 text-right">
+              <span className={cn(
+                "flex items-center text-base font-bold",
+                data.summary.kasMasukGrowth >= 0 ? "text-emerald-600" : "text-rose-600"
+              )}>
+                {data.summary.kasMasukGrowth >= 0 ? <ArrowUpRight className="size-4" /> : <ArrowDownRight className="size-4" />}
+                {Math.abs(data.summary.kasMasukGrowth)}%
+              </span>
+              <span className="text-base font-medium text-slate-400">vs. lalu</span>
+            </div>
+          </div>
+          <div className="mt-5">
+            <p className="flex h-5 items-center text-base font-semibold text-slate-600 dark:text-slate-300">Kas Masuk</p>
+            <div className="mt-1 flex h-11 items-baseline gap-1.5">
+              <span className="truncate text-2xl sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100" title={data.summary.totalKasMasuk}>
+                {data.summary.totalKasMasuk}
+              </span>
+            </div>
+          </div>
+          <div className="mt-4 border-t border-emerald-200/60 pt-3 dark:border-emerald-900/30">
+            <p className="text-base text-slate-500 dark:text-slate-400">Uang yang benar-benar diterima pada periode ini</p>
           </div>
         </div>
         )}
@@ -1312,7 +1376,7 @@ export function DashboardContentClient({ initialData }: { initialData: FullDashb
             </ResponsiveContainer>
           </div>
           <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-            Sumbu kiri: omzet (rupiah) · sumbu kanan: jumlah order, lead, dan pcs. Klik
+            Sumbu kiri: nilai order dibayar (rupiah) · sumbu kanan: jumlah order, lead, dan pcs. Klik
             lencana untuk mengisolasi satu metrik, atau &quot;Semua&quot; untuk
             membandingkan semuanya.
           </p>
@@ -1410,7 +1474,7 @@ export function DashboardContentClient({ initialData }: { initialData: FullDashb
                 </h3>
                 <p className="text-base text-slate-500 dark:text-slate-400">
                   {canViewFinancialData
-                    ? "Peringkat dan selisih pencapaian omzet serta closing deal staf sales"
+                    ? "Peringkat dan selisih pencapaian nilai order dibayar serta closing deal staf sales"
                     : "Peringkat pencapaian closing deal staf sales"}
                 </p>
               </div>
@@ -1429,7 +1493,7 @@ export function DashboardContentClient({ initialData }: { initialData: FullDashb
                       : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
                   )}
                 >
-                  Omzet
+                  Nilai Order
                 </button>
               )}
               <button
@@ -1503,7 +1567,7 @@ export function DashboardContentClient({ initialData }: { initialData: FullDashb
                             <p className="font-bold text-slate-900 dark:text-slate-100">{item.picName}</p>
                             {canViewFinancialData && (
                               <p className="text-blue-600 dark:text-blue-400 font-bold font-mono">
-                                Total Omzet: {item.revenue}
+                                Nilai Order Dibayar: {item.revenue}
                               </p>
                             )}
                             <p className="text-emerald-600 dark:text-emerald-400 font-semibold font-mono">
@@ -1520,7 +1584,7 @@ export function DashboardContentClient({ initialData }: { initialData: FullDashb
                   />
                   <Bar
                     dataKey={picMetric === "revenue" ? "revenueNum" : "dealCount"}
-                    name={picMetric === "revenue" ? "Omzet" : "Deal Closed"}
+                    name={picMetric === "revenue" ? "Nilai Order Dibayar" : "Deal Closed"}
                     fill="#3b82f6"
                     radius={[0, 6, 6, 0]}
                   >
@@ -1552,11 +1616,11 @@ export function DashboardContentClient({ initialData }: { initialData: FullDashb
               </div>
               <div>
                 <h3 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100">
-                  {canViewFinancialData ? "Komparasi Omzet Kategori Produk" : "Komparasi Kategori Produk"}
+                  {canViewFinancialData ? "Komparasi Nilai Order per Kategori Produk" : "Komparasi Kategori Produk"}
                 </h3>
                 <p className="text-base text-slate-500 dark:text-slate-400">
                   {canViewFinancialData
-                    ? "Perbandingan visual kontribusi produk terlaris berdasarkan omzet dan kuantitas"
+                    ? "Perbandingan visual kontribusi produk terlaris berdasarkan nilai order dibayar dan kuantitas"
                     : "Perbandingan visual volume produksi tiap kategori produk"}
                 </p>
               </div>
@@ -1575,7 +1639,7 @@ export function DashboardContentClient({ initialData }: { initialData: FullDashb
                       : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
                   )}
                 >
-                  Omzet (Rp)
+                  Nilai Order (Rp)
                 </button>
               )}
               <button
@@ -1599,7 +1663,7 @@ export function DashboardContentClient({ initialData }: { initialData: FullDashb
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                  Total Omzet Kategori
+                  Total Nilai Order Dibayar
                 </span>
                 <p className="mt-0.5 font-mono text-2xl font-black text-slate-900 dark:text-slate-100">
                   {data.summary.totalOmzet}
@@ -1648,7 +1712,7 @@ export function DashboardContentClient({ initialData }: { initialData: FullDashb
                           <p className="font-bold text-slate-900 dark:text-slate-100">{item.name}</p>
                           {canViewFinancialData && (
                             <p className="text-purple-600 dark:text-purple-400 font-bold font-mono">
-                              Omzet: {item.revenue} ({item.percentage}%)
+                              Nilai Order: {item.revenue} ({item.percentage}%)
                             </p>
                           )}
                           <p className="text-slate-500 text-xs">
@@ -1907,7 +1971,7 @@ export function DashboardContentClient({ initialData }: { initialData: FullDashb
                 </h3>
                 <p className="text-base sm:text-lg text-slate-500 dark:text-slate-400">
                   {canViewFinancialData
-                    ? "Customer dengan kontribusi omzet dan frekuensi repeat order tertinggi"
+                    ? "Customer dengan kontribusi nilai order dibayar dan frekuensi repeat order tertinggi"
                     : "Customer dengan frekuensi order dan repeat order tertinggi"}
                 </p>
               </div>
@@ -2085,7 +2149,7 @@ export function DashboardContentClient({ initialData }: { initialData: FullDashb
                   <th className="py-3.5 px-4 text-center">Lead Ditangani</th>
                   <th className="py-3.5 px-4 text-center">Deal Closed</th>
                   <th className="py-3.5 px-4 text-center">Closing Rate</th>
-                  {canViewFinancialData && <th className="py-3.5 pl-4 pr-1 text-right">Total Omzet</th>}
+                  {canViewFinancialData && <th className="py-3.5 pl-4 pr-1 text-right">Nilai Order Dibayar</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200/50 dark:divide-white/5">

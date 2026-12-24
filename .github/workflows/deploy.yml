@@ -202,6 +202,25 @@ jobs:
             test -d "$ERP_DIR" || { echo "ERP_STORAGE_DIR tidak ada: $ERP_DIR"; exit 1; }
             test -w "$ERP_DIR" || { echo "ERP_STORAGE_DIR tidak writable oleh user deploy: $ERP_DIR"; exit 1; }
           fi
+          ATT_DIR="$(grep -E '^ATTENDANCE_UPLOAD_DIR=' "$DEPLOY_PATH/shared/.env" 2>/dev/null | cut -d= -f2- | tr -d ' "' || true)"
+          [ -n "$ATT_DIR" ] || { echo 'ATTENDANCE_UPLOAD_DIR wajib diisi. Tanpa itu foto absensi masuk folder release dan hilang saat rilis lama dihapus.'; exit 1; }
+          case "$ATT_DIR" in /*) ;; *) echo 'ATTENDANCE_UPLOAD_DIR harus path absolut.'; exit 1 ;; esac
+          case "$ATT_DIR" in "$DEPLOY_PATH"/*) echo 'ATTENDANCE_UPLOAD_DIR tidak boleh di dalam DEPLOY_PATH.'; exit 1 ;; esac
+          test -d "$ATT_DIR" || { echo "ATTENDANCE_UPLOAD_DIR tidak ada: $ATT_DIR"; exit 1; }
+          test -w "$ATT_DIR" || { echo "ATTENDANCE_UPLOAD_DIR tidak writable: $ATT_DIR"; exit 1; }
+          # CMS wajib di luar release; tanpa ini konten/gambar CMS ikut terhapus tiap deploy.
+          CMS_DIR="$(grep -E '^CMS_DATA_DIR=' "$DEPLOY_PATH/shared/.env" 2>/dev/null | cut -d= -f2- | tr -d ' "' || true)"
+          CMS_UPLOADS="$(grep -E '^CMS_UPLOAD_DIR=' "$DEPLOY_PATH/shared/.env" 2>/dev/null | cut -d= -f2- | tr -d ' "' || true)"
+          [ -n "$CMS_DIR" ] || { echo 'CMS_DATA_DIR wajib diisi. Tanpa itu konten CMS kembali ke seed tiap deploy.'; exit 1; }
+          case "$CMS_DIR" in /*) ;; *) echo 'CMS_DATA_DIR harus path absolut.'; exit 1 ;; esac
+          case "$CMS_DIR" in "$DEPLOY_PATH"/*) echo 'CMS_DATA_DIR tidak boleh di dalam DEPLOY_PATH.'; exit 1 ;; esac
+          test -d "$CMS_DIR" || { echo "CMS_DATA_DIR tidak ada: $CMS_DIR"; exit 1; }
+          test -w "$CMS_DIR" || { echo "CMS_DATA_DIR tidak writable: $CMS_DIR"; exit 1; }
+          [ -n "$CMS_UPLOADS" ] || { echo 'CMS_UPLOAD_DIR wajib diisi. Tanpa itu gambar CMS hilang tiap deploy.'; exit 1; }
+          case "$CMS_UPLOADS" in /*) ;; *) echo 'CMS_UPLOAD_DIR harus path absolut.'; exit 1 ;; esac
+          case "$CMS_UPLOADS" in "$DEPLOY_PATH"/*) echo 'CMS_UPLOAD_DIR tidak boleh di dalam DEPLOY_PATH.'; exit 1 ;; esac
+          test -d "$CMS_UPLOADS" || { echo "CMS_UPLOAD_DIR tidak ada: $CMS_UPLOADS"; exit 1; }
+          test -w "$CMS_UPLOADS" || { echo "CMS_UPLOAD_DIR tidak writable: $CMS_UPLOADS"; exit 1; }
           test -f "$ARCHIVE" || { echo 'Release archive is missing.'; exit 1; }
           test ! -e "$RELEASE_DIR" || { echo 'Release directory already exists.'; exit 1; }
           mkdir "$RELEASE_DIR"
