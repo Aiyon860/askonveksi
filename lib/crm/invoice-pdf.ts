@@ -40,7 +40,7 @@ type PdfInvoice = {
   createdAt: Date;
   issuedAt: Date | null;
   dueAt: Date | null;
-  purchaseOrder: { purchaseOrderNo: string };
+  purchaseOrder: { purchaseOrderNo: string; deposit?: { amount: { toString(): string } } | null };
   items: Array<{
     productName: string | null;
     size: string;
@@ -68,7 +68,7 @@ type PdfInvoice = {
       initialValueType?: string | null;
       initialValue?: { toString(): string } | null;
       initialAmount?: { toString(): string } | null;
-      transactions: Array<{ amount: { toString(): string }; status: string }>;
+      transactions: Array<{ amount: { toString(): string }; status: string; isDeposit?: boolean }>;
       terms?: Array<{ amount: { toString(): string } }>;
     } | null;
   } | null;
@@ -440,8 +440,12 @@ export async function createInvoicePdf(invoice: PdfInvoice, assets: InvoiceAsset
   }
 
   const issueDate = invoice.issuedAt ?? invoice.createdAt;
-  const totalPaid = invoice.salesOrder?.payment?.transactions.filter((item) => item.status === "ACTIVE").reduce((sum, item) => sum + Number(item.amount.toString()), 0) ?? 0;
-  const amountDue = Math.max(0, Number(invoice.total.toString()) - totalPaid);
+  // Deposit PO selalu ditampilkan sebagai potongan, termasuk sebelum Deal/Sales Order terbentuk.
+  const depositAmount = Number(invoice.purchaseOrder?.deposit?.amount?.toString() ?? "0");
+  const activeTransactions = invoice.salesOrder?.payment?.transactions.filter((item) => item.status === "ACTIVE") ?? [];
+  // Transaksi deposit tidak dihitung lagi di "Lunas" supaya tidak terpotong dua kali.
+  const totalPaid = activeTransactions.filter((item) => !item.isDeposit).reduce((sum, item) => sum + Number(item.amount.toString()), 0);
+  const amountDue = Math.max(0, Number(invoice.total.toString()) - depositAmount - totalPaid);
 
   addPage();
   if (invoice.status === "DRAFT") page.drawText("DRAFT", { x: 150, y: 370, size: 82, font: bold, color: rgb(0.9, 0.9, 0.9), rotate: degrees(35), opacity: 0.45 });
@@ -659,6 +663,7 @@ export async function createInvoicePdf(invoice: PdfInvoice, assets: InvoiceAsset
     { label: "Subtotal", value: templateMoney(invoice.subtotal.toString()) },
     { label: "Pajak", value: templateMoney(invoice.taxAmount.toString()) },
     { label: "Total", value: templateMoney(invoice.total.toString()) },
+    ...(depositAmount > 0 ? [{ label: "Deposit (sudah dibayar)", value: `Rp (${templateNumber(depositAmount)})` }] : []),
     ...(showDp && dpLabel ? [{ label: dpLabel, value: templateMoney(scheduledInitialAmount) }] : []),
     ...(remainingAfterDp !== null ? [{ label: "Sisa setelah DP", value: templateMoney(remainingAfterDp) }] : []),
     { label: "Lunas", value: totalPaid > 0 ? `Rp (${templateNumber(totalPaid)})` : templateMoney(0) },

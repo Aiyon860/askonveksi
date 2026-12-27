@@ -1,13 +1,12 @@
-import Link from "next/link";
 import { createHash } from "node:crypto";
-import { ArrowLeft, ImageOff } from "lucide-react";
+import { ImageOff } from "lucide-react";
 import { notFound } from "next/navigation";
 
+import { BackButton } from "@/components/back-button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { PageHeader } from "@/components/page-header";
 import { PageMessage } from "@/components/page-message";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { designAnnotationsSchema } from "@/lib/production/design-annotations";
 import { getProductionDesignDetail } from "@/lib/production/design-detail";
@@ -27,7 +26,7 @@ export default async function DesignEditorPage({ params }: { params: Promise<{ w
   const task = workOrder.salesOrder.purchaseOrder.designTask;
   const attachments = task?.revisions[0]?.attachments ?? [];
   return <>
-    <Button variant="ghost" size="sm" render={<Link href="/detail-desain" />} nativeButton={false} className="w-fit"><ArrowLeft data-icon="inline-start" aria-hidden="true" />Kembali ke Detail Desain</Button>
+    <BackButton fallbackHref="/detail-desain" className="w-fit" />
     <PageHeader title={`${!canManage ? "Lihat desain" : workOrder.designCompletedAt ? "Desain final" : "Edit desain"} ${workOrder.workOrderNo}`} description={`${workOrder.productName} · ${workOrder.salesOrder.snapshotCustomerName}`} />
     <PageMessage />
     {!canManage ? (

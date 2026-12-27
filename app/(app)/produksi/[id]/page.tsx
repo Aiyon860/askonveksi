@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, CalendarClock, Check, Circle, RotateCcw, UserRound } from "lucide-react";
+import { CalendarClock, Check, Circle, RotateCcw, UserRound } from "lucide-react";
 
 import { addProductionNoteAction, assignProductionStepAction, reopenProductionAction } from "@/app/actions/production";
+import { BackButton } from "@/components/back-button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { PageHeader } from "@/components/page-header";
 import { PageMessage } from "@/components/page-message";
@@ -55,7 +56,7 @@ export default async function ProductionDetailPage({ params }: { params: Promise
 
   return (
     <>
-      <Button variant="ghost" size="sm" render={<Link href={boardHref} />} nativeButton={false} className="w-fit"><ArrowLeft data-icon="inline-start" aria-hidden="true" />Kembali ke kanban</Button>
+      <BackButton fallbackHref={boardHref} className="w-fit" />
       <PageHeader
         title={workOrder.productName}
         description={`${workOrder.workOrderNo} · ${workOrder.salesOrder.salesOrderNo} · ${workOrder.salesOrder.snapshotCustomerName}`}

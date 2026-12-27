@@ -352,9 +352,8 @@ export function InvoiceForm({
   const [dueAt, setDueAt] = useState(() => values?.dueAt ?? "");
   const [scheduleKind, setScheduleKind] = useState(() => prefillSchedule?.kind ?? "");
   // Data lama bisa berbasis persen; input DP baru memakai nominal kecuali prefill persen.
-  const [initialValueType, setInitialValueType] = useState<"NOMINAL" | "PERCENTAGE">(() => (prefillSchedule && prefillSchedule.kind !== "LUNAS" ? prefillSchedule.initialValueType : "NOMINAL"));
+  const [initialValueType, setInitialValueType] = useState<"NOMINAL" | "PERCENTAGE">(() => (prefillSchedule && prefillSchedule.kind !== "LUNAS" ? prefillSchedule.initialValueType : "PERCENTAGE"));
   const [initialValue, setInitialValue] = useState(() => (prefillSchedule && prefillSchedule.kind !== "LUNAS" ? prefillSchedule.initialValue : ""));
-  const [initialDueAt, setInitialDueAt] = useState(() => (prefillSchedule && prefillSchedule.kind !== "LUNAS" ? prefillSchedule.initialDueAt : ""));
   const [scheduleTerms, setScheduleTerms] = useState<TermDraft[]>(() => {
     const saved = prefillSchedule && prefillSchedule.kind !== "LUNAS" ? prefillSchedule.terms : [];
     return saved.length
@@ -398,10 +397,22 @@ export function InvoiceForm({
       : initialValueType === "PERCENTAGE"
         ? round2(collectibleAmount * (Number(initialValue) || 0) / 100)
         : Number(initialValue) || 0;
+  // Nominal dan persentase DP saling mengikuti; yang terakhir diketik menjadi acuan (initialValueType).
+  const initialNominalDisplay = initialValueType === "NOMINAL"
+    ? initialValue
+    : collectibleAmount > 0 && (Number(initialValue) || 0) > 0
+      ? String(round2(collectibleAmount * (Number(initialValue) || 0) / 100))
+      : "";
+  const initialPercentDisplay = initialValueType === "PERCENTAGE"
+    ? initialValue
+    : collectibleAmount > 0 && (Number(initialValue) || 0) > 0
+      ? String(round2((Number(initialValue) || 0) / collectibleAmount * 100))
+      : "";
+  const initialLabel = scheduleKind === "DEPOSIT" ? "deposit" : "DP";
   const outstandingAmount = Math.max(0, collectibleAmount - initialAmount);
   const scheduledTermAmount = scheduleTerms.reduce((sum, term) => sum + (Number(term.value) || 0), 0);
   const scheduleDifference = outstandingAmount - scheduledTermAmount;
-  const scheduleBaseline = initialDueAt || dueAt;
+  const scheduleBaseline = dueAt;
   function previousFilledDueAt(index: number) {
     for (let position = index - 1; position >= 0; position -= 1) {
       if (scheduleTerms[position].dueAt) return scheduleTerms[position].dueAt;
@@ -416,7 +427,7 @@ export function InvoiceForm({
   });
   const scheduleValid = collectibleAmount > 0 && (effectiveLunas || (Math.abs(scheduleDifference) < 0.005 && datesReady));
   const scheduleReady = scheduleActive ? scheduleValid : !requireSchedule;
-  const deadlineBaselineLabel = initialDueAt ? `deadline DP (${initialDueAt})` : dueAt ? `jatuh tempo (${dueAt})` : "jatuh tempo";
+  const deadlineBaselineLabel = dueAt ? `jatuh tempo (${dueAt})` : "jatuh tempo";
 
   // Callback parent selalu setter stabil; ref diperbarui di effect supaya tidak menulis
   // ref saat render (aturan React Compiler).
@@ -488,9 +499,8 @@ export function InvoiceForm({
     setNotes("");
     setDueAt("");
     setScheduleKind("");
-    setInitialValueType("NOMINAL");
+    setInitialValueType("PERCENTAGE");
     setInitialValue("");
-    setInitialDueAt("");
     setScheduleTerms([{ key: "term-0", value: "", dueAt: "" }]);
   }
 
@@ -682,10 +692,14 @@ export function InvoiceForm({
                   onChange={(event) => {
                     const next = event.target.value;
                     setScheduleKind(next);
-                    setInitialValue("");
-                    setInitialDueAt("");
                     setScheduleTerms([{ key: "term-0", value: "", dueAt: "" }]);
-                    if (next !== "LUNAS") setInitialValueType("NOMINAL");
+                    if (next === "DP") {
+                      setInitialValueType("PERCENTAGE");
+                      setInitialValue("50");
+                    } else {
+                      setInitialValueType("NOMINAL");
+                      setInitialValue("");
+                    }
                   }}
                   className="w-full"
                 >
@@ -723,21 +737,24 @@ export function InvoiceForm({
                 <>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <Field>
-                      <FieldLabel htmlFor={`initial-value-${fieldKey}`} required>{initialValueType === "PERCENTAGE" ? "Pembayaran awal (%)" : "Nominal pembayaran awal"}</FieldLabel>
-                      {initialValueType === "PERCENTAGE" ? (
-                        <Input id={`initial-value-${fieldKey}`} name="initialValue" type="number" required min="0" max="100" step="0.01" inputMode="decimal" value={initialValue} onChange={(event) => setInitialValue(event.target.value)} />
-                      ) : (
+                      <FieldLabel htmlFor={`initial-value-${fieldKey}`} required>Nominal {initialLabel}</FieldLabel>
+                      {initialValueType === "NOMINAL" ? (
                         <MoneyInput id={`initial-value-${fieldKey}`} name="initialValue" required min={0} step="0.01" value={initialValue} onChange={(event) => setInitialValue(event.target.value)} />
+                      ) : (
+                        <MoneyInput id={`initial-value-${fieldKey}`} min={0} step="0.01" value={initialNominalDisplay} onChange={(event) => { setInitialValueType("NOMINAL"); setInitialValue(event.target.value); }} aria-label={`Nominal ${initialLabel}`} />
+                      )}
+                    </Field>
+                    <Field>
+                      <FieldLabel htmlFor={`initial-percent-${fieldKey}`} required>Persentase {initialLabel} (%)</FieldLabel>
+                      {initialValueType === "PERCENTAGE" ? (
+                        <Input id={`initial-percent-${fieldKey}`} name="initialValue" type="number" required min="0" max="100" step="0.01" inputMode="decimal" value={initialValue} onChange={(event) => setInitialValue(event.target.value)} />
+                      ) : (
+                        <Input id={`initial-percent-${fieldKey}`} type="number" min="0" max="100" step="0.01" inputMode="decimal" value={initialPercentDisplay} onChange={(event) => { setInitialValueType("PERCENTAGE"); setInitialValue(event.target.value); }} aria-label={`Persentase ${initialLabel}`} />
                       )}
                       <input type="hidden" name="initialValueType" value={initialValueType} />
                     </Field>
-                    <Field>
-                      <FieldLabel htmlFor={`initial-due-at-${fieldKey}`}>Deadline {scheduleKind === "DEPOSIT" ? "deposit" : "DP"} (opsional)</FieldLabel>
-                      <Input id={`initial-due-at-${fieldKey}`} name="initialDueAt" type="date" value={initialDueAt} onChange={(event) => setInitialDueAt(event.target.value)} />
-                      <FieldDescription>Kosongkan bila tanpa batas; urutan termin tetap dihitung dari jatuh tempo.</FieldDescription>
-                    </Field>
                   </div>
-                  <p className="text-sm text-muted-foreground">Sisa setelah pembayaran awal: <span className="font-mono font-medium text-foreground">{formatCurrency(outstandingAmount)}</span></p>
+                  <p className="text-sm text-muted-foreground">Sisa setelah {initialLabel}: <span className="font-mono font-medium text-foreground">{formatCurrency(outstandingAmount)}</span></p>
                   <div className="flex items-center justify-between gap-4">
                     <div>
                       <p className="text-sm font-medium">Termin sisa pembayaran</p>

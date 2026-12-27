@@ -86,11 +86,13 @@ test("perhitungan HPP, laba, kas, dan catatan tidak menghitung ganda", () => {
   assert.match(spec, /expenseGroupLabel\(date\)/);
 });
 
-test("loader workbook memuat semua project aktif tetapi membatasi kas dan pembayaran per periode", () => {
-  assert.match(dataLoader, /getIncomeOrders\(\{ status: "ACTIVE", invoice: \{ status: "ISSUED" \} \}\)/);
+test("loader workbook mengikuti filter Project dan membatasi kas dan pembayaran per periode", () => {
+  assert.match(dataLoader, /export type WorkbookProjectFilter/);
+  assert.match(dataLoader, /getIncomeOrders\(incomeWhere\(\{/);
+  assert.match(dataLoader, /acceptedAt: \{ gte: state\.from, lt: state\.to \}/);
+  assert.match(dataLoader, /!filter\.from \|\| transaction\.paidAt >= filter\.from/);
   assert.match(dataLoader, /const payment = order\.payment/);
   assert.match(dataLoader, /payment\?\.transactions \?\? \[\]/);
-  assert.match(dataLoader, /transaction\.paidAt >= start && transaction\.paidAt < end/);
   assert.match(loader, /function expenseDate\(value: Date\)/);
   assert.match(loader, /expenseDate\(range\.start\)/);
   assert.match(loader, /paidAt: \{ gte: range\.start, lt: range\.end \}/);
@@ -119,8 +121,14 @@ test("route export workbook memakai otorisasi keuangan dan whitelist scope", () 
   assert.match(route, /buildFinanceWorkbookSpec/);
   assert.match(route, /Cache-Control/);
   assert.doesNotMatch(route, /exceljs|writeBuffer/);
-  // Hanya tanggal yang memengaruhi workbook, filter tabel lain tidak dibaca.
-  assert.doesNotMatch(route, /searchParams\.get\("(q|category|status|method|hppStatus|order|pageSize)"\)/);
+  // Scope Project mengikuti filter halaman: tanggal, pencarian, status bayar, status HPP.
+  assert.match(route, /scope === "pemasukan"/);
+  assert.match(route, /parseOptionalFinanceDateRange/);
+  assert.match(route, /searchParams\.get\("q"\)/);
+  assert.match(route, /searchParams\.get\("status"\)/);
+  assert.match(route, /searchParams\.get\("hppStatus"\)/);
+  // Filter khusus halaman pengeluaran tidak dibaca workbook.
+  assert.doesNotMatch(route, /searchParams\.get\("(category|method|order|pageSize)"\)/);
 });
 
 test("workbook dibangun di Web Worker dengan fallback main thread", () => {

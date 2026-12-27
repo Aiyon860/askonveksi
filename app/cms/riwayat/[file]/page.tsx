@@ -1,7 +1,7 @@
-import { ArrowLeft, CheckCircle2, EyeOff } from "lucide-react";
-import Link from "next/link";
+import { CheckCircle2, EyeOff } from "lucide-react";
 import { notFound } from "next/navigation";
 
+import { BackButton } from "@/components/back-button";
 import { RestoreVersionButton } from "@/components/cms/restore-version-button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -32,10 +32,7 @@ export default async function CmsVersionPage({ params }: { params: Promise<{ fil
 
   return (
     <main className="flex flex-col gap-4">
-      <Link href="/cms/riwayat" className="inline-flex w-fit items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground">
-        <ArrowLeft aria-hidden="true" className="size-4" />
-        Kembali ke riwayat
-      </Link>
+      <BackButton fallbackHref="/cms/riwayat" className="w-fit text-muted-foreground" />
 
       <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-5 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">

@@ -70,7 +70,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       createdAt: true,
       issuedAt: true,
       dueAt: true,
-      purchaseOrder: { select: { purchaseOrderNo: true } },
+      purchaseOrder: { select: { purchaseOrderNo: true, deposit: { select: { amount: true } } } },
       opportunity: { select: { customer: { select: { name: true } } } },
       items: {
         select: {
@@ -92,7 +92,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
           payment: {
             select: {
               kind: true, initialValueType: true, initialValue: true, initialAmount: true,
-              transactions: { select: { amount: true, status: true } },
+              transactions: { select: { amount: true, status: true, isDeposit: true } },
               terms: { select: { amount: true } },
             },
           },

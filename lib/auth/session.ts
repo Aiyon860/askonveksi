@@ -38,11 +38,19 @@ export class AccessDeniedError extends Error {
 }
 
 const resolveCurrentActor = cache(async (): Promise<Actor | null> => {
-  const supabase = await createClient();
-  const { data, error } = await supabase.auth.getClaims();
-  const authUserId = data?.claims?.sub;
+  let authUserId: string | undefined;
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase.auth.getClaims();
+    authUserId = data?.claims?.sub;
+    if (error) authUserId = undefined;
+  } catch {
+    // Gangguan sesaat ke Supabase/JWKS diperlakukan seperti belum masuk,
+    // bukan error 500 yang merobohkan halaman.
+    return null;
+  }
 
-  if (error || typeof authUserId !== "string") {
+  if (typeof authUserId !== "string") {
     return null;
   }
 

@@ -222,7 +222,13 @@ function buildProjectLikeSheet(data: FinanceWorkbookData, mode: "project" | "dp"
   const rows: WorkbookRow[] = [];
   const merges: string[] = [];
   if (mode === "project") {
-    rows.push({ cells: fullRow(width, `LAPORAN PROJECT ASKONVEKSI ${data.period.monthLabel}`, TITLE_STYLE), height: 36 });
+    const sameMonth = Boolean(data.period.from && data.period.to && data.period.from.slice(0, 7) === data.period.to.slice(0, 7));
+    const titlePeriod = data.period.from && data.period.to
+      ? sameMonth
+        ? data.period.monthLabel
+        : data.period.rangeLabel
+      : "SEMUA PERIODE";
+    rows.push({ cells: fullRow(width, `LAPORAN PROJECT ASKONVEKSI ${titlePeriod}`, TITLE_STYLE), height: 36 });
     merges.push("A1:W1");
     rows.push({ cells: fullRow(width, `Tanggal ${data.period.rangeLabel}`, SUBTITLE_STYLE), height: 22 });
     merges.push("A2:W2");
@@ -426,13 +432,13 @@ function buildProjectLikeSheet(data: FinanceWorkbookData, mode: "project" | "dp"
 
   const notes = mode === "project"
     ? [
-        "Daftar project mencakup semua project aktif dengan invoice terbit; tanggal export hanya membatasi kolom Pembayaran Periode.",
+        "Daftar project mengikuti filter halaman Project: rentang tanggal order (bila dipilih), status pembayaran, status HPP, dan pencarian.",
         "HPP dihitung dari jumlah komponen yang tercatat. Laba dan margin hanya dihitung untuk project dengan status HPP Lengkap.",
         "Pembayaran Periode hanya menghitung transaksi di dalam rentang tanggal export.",
         `Dibuat otomatis oleh Askonveksi pada ${data.generatedAt}.`,
       ]
     : [
-        "Daftar project mencakup semua project aktif dengan invoice terbit; tanggal export hanya membatasi kolom Pembayaran Periode.",
+        "Daftar project mengikuti filter halaman Project: rentang tanggal order (bila dipilih), status pembayaran, status HPP, dan pencarian.",
         `Deposit, DP, dan Pelunasan adalah total sampai tanggal export. Pembayaran Periode (${data.period.rangeLabel}) hanya transaksi di dalam periode.`,
         "Sisa Tagihan = Total Invoice - Total Dibayar (tidak pernah negatif). Total Dibayar diambil dari seluruh transaksi pembayaran aktif.",
         `Dibuat otomatis oleh Askonveksi pada ${data.generatedAt}.`,
@@ -987,9 +993,12 @@ export function buildFinanceWorkbookSpec(data: FinanceWorkbookData): WorkbookPay
       ? data.projects.length * 2
       : expenseDates + data.expenses.length + data.payments.length + operationalCount;
 
+  const periodSlug = data.period.from && data.period.to
+    ? `${data.period.from}-${data.period.to}`
+    : "semua-tanggal";
   return {
     spec: { sheets },
-    subject: `laporan-keuangan-${data.period.from}-${data.period.to}`,
+    subject: `laporan-keuangan-${periodSlug}`,
     rowCount,
     periodLabel: data.period.label,
   };

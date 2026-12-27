@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Archive, MessageCircle } from "lucide-react";
+import { Archive, MessageCircle } from "lucide-react";
 
+import { BackButton } from "@/components/back-button";
 import { archiveCustomerAction, createOpportunityAction, forceSendRepeatOrderReminderAction, updateCustomerAction } from "@/app/actions/crm";
 import { openCustomerWhatsAppAction } from "@/app/actions/whatsapp";
 import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
@@ -108,10 +108,7 @@ export default async function CustomerDetailPage({
   const recentConversation = customer.whatsappConversations[0];
   return (
     <>
-      <Button variant="ghost" size="sm" render={<Link href={listHref} />} nativeButton={false} className="w-fit">
-        <ArrowLeft data-icon="inline-start" aria-hidden="true" />
-        Semua customer
-      </Button>
+      <BackButton fallbackHref={listHref} className="w-fit" />
       <PageHeader
         title={customer.name}
         description={`${customer.customerNo}${customer.companyName ? ` · ${customer.companyName}` : ""}${customer.archivedAt ? " · Diarsipkan" : ""}`}

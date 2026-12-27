@@ -1,7 +1,6 @@
-import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { BackButton } from "@/components/back-button";
 import { CmsEditor } from "@/components/cms/cms-editor";
 import { productEditor } from "@/lib/cms/editors";
 import { readSiteContent } from "@/lib/cms/store";
@@ -14,10 +13,7 @@ export default async function CmsProductEditorPage({ params }: { params: Promise
 
   return (
     <main className="flex flex-col gap-4">
-      <Link href="/cms/produk" className="inline-flex w-fit items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground">
-        <ArrowLeft aria-hidden="true" className="size-4" />
-        Kembali ke daftar produk
-      </Link>
+      <BackButton fallbackHref="/cms/produk" className="w-fit text-muted-foreground" />
       <CmsEditor page={productEditor(content, index)} initialContent={content} productId={slug} />
     </main>
   );
