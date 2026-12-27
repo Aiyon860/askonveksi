@@ -1,12 +1,11 @@
-import Link from "next/link";
 import { History, RotateCcw } from "lucide-react";
 
 import { restoreExpenseAction } from "@/app/actions/finance";
+import { BackButton } from "@/components/back-button";
 import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
 import { DataPagination } from "@/components/data-pagination";
 import { ExportButton } from "@/components/export/export-button";
 import { PageHeader } from "@/components/page-header";
-import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TableViewport } from "@/components/table-viewport";
@@ -34,9 +33,7 @@ export default async function DeletedExpensesPage({ searchParams }: { searchPara
         action={
           <div className="flex flex-wrap items-center gap-2">
             <ExportButton dataset="pengeluaran-terhapus" />
-            <Button variant="outline" render={<Link href="/keuangan/pengeluaran" />} nativeButton={false}>
-              Kembali ke Pengeluaran
-            </Button>
+            <BackButton fallbackHref="/keuangan/pengeluaran" variant="outline" size="default" />
           </div>
         }
       />

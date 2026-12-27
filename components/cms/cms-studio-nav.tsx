@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  ArrowLeft,
   ExternalLink,
   History,
   Home,
@@ -15,6 +14,7 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+import { BackButton } from "@/components/back-button";
 import { Badge } from "@/components/ui/badge";
 import { ROLE_LABEL } from "@/lib/crm/constants";
 import { cn } from "@/lib/utils";
@@ -113,13 +113,11 @@ export function CmsStudioNav({
             {ROLE_LABEL[actorRole]}
           </Badge>
         </div>
-        <Link
-          href="/dashboard"
-          className="flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium text-nav-ink hover:bg-nav-chip"
-        >
-          <ArrowLeft aria-hidden="true" className="size-4" />
-          Kembali ke Aplikasi
-        </Link>
+        <BackButton
+          fallbackHref="/dashboard"
+          size="default"
+          className="w-full justify-start rounded-lg px-3 text-nav-ink hover:bg-nav-chip"
+        />
         <Link
           href="/"
           target="_blank"

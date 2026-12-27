@@ -4,20 +4,40 @@ import { type NextRequest, NextResponse } from "next/server";
 import { getSupabasePublicConfig } from "@/lib/supabase/config";
 
 /**
- * Teruskan pathname saat ini ke Server Component lewat header `x-pathname`.
- * Layout `(app)` memakainya untuk memilih aturan akses halaman (403), jadi
- * keputusan akses tetap satu tempat tanpa menduplikasi daftar rute di sini.
+ * Halaman area aplikasi yang wajib punya sesi login. Dipakai untuk mengalihkan
+ * request RSC (navigasi client-side) yang sesinya sudah tidak valid ke /login;
+ * layout `(app)` tidak ikut dirender ulang saat navigasi client-side, sehingga
+ * tanpa ini halaman melempar AccessDeniedError dan menampilkan error boundary.
  */
-function nextWithPathname(request: NextRequest) {
-  const headers = new Headers(request.headers);
-  headers.set("x-pathname", request.nextUrl.pathname);
-  return NextResponse.next({ request: { headers } });
+const PROTECTED_PAGE_PREFIXES = [
+  "/dashboard",
+  "/absensi",
+  "/keuangan",
+  "/crm",
+  "/customers",
+  "/sales-orders",
+  "/whatsapp",
+  "/campaigns",
+  "/produksi",
+  "/detail-desain",
+  "/analytics",
+  "/log-aktivitas",
+  "/admin",
+  "/settings",
+  "/master-data",
+  "/account",
+  "/cms",
+] as const;
+
+function isProtectedPage(pathname: string) {
+  const normalized = pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
+  return PROTECTED_PAGE_PREFIXES.some((prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`));
 }
 
 /**
  * Path dan auth user id diteruskan ke Server Component lewat header.
- * `x-user-id` dipakai mesin scoping brand: cookie brand hanya dipercaya bila
- * terikat ke user yang sedang login.
+ * `x-pathname` dipakai layout `(app)` untuk aturan akses halaman (403);
+ * `x-user-id` dipakai mesin scoping brand (cookie brand terikat ke user).
  */
 function nextWithRequestContext(request: NextRequest, userId: string | null) {
   const headers = new Headers(request.headers);
@@ -28,9 +48,8 @@ function nextWithRequestContext(request: NextRequest, userId: string | null) {
 }
 
 export default async function middleware(request: NextRequest) {
-  let responseUserId: string | null = null;
-  let response = nextWithPathname(request);
   const { url, publishableKey } = getSupabasePublicConfig();
+  const refreshedCookies: Array<{ name: string; value: string; options?: Parameters<NextResponse["cookies"]["set"]>[2] }> = [];
 
   const supabase = createServerClient(url, publishableKey, {
     cookies: {
@@ -38,25 +57,42 @@ export default async function middleware(request: NextRequest) {
         return request.cookies.getAll();
       },
       setAll(cookiesToSet) {
-        for (const { name, value } of cookiesToSet) {
-          request.cookies.set(name, value);
-        }
-
-        // Header `x-pathname` disusun ulang dari request terbaru agar cookie
-        // hasil refresh sesi tidak hilang saat response diganti.
-        response = nextWithRequestContext(request, responseUserId);
-
         for (const { name, value, options } of cookiesToSet) {
-          response.cookies.set(name, value, options);
+          // Perbarui cookie request agar Server Component pada request ini
+          // membaca sesi hasil refresh, lalu simpan untuk ditempel ke response final.
+          request.cookies.set(name, value);
+          refreshedCookies.push({ name, value, options });
         }
       },
     },
   });
 
-  const { data } = await supabase.auth.getClaims();
-  const claimsUserId = data?.claims?.sub;
-  responseUserId = typeof claimsUserId === "string" ? claimsUserId : null;
-  response = nextWithRequestContext(request, responseUserId);
+  let userId: string | null = null;
+  try {
+    const { data } = await supabase.auth.getClaims();
+    const claimsUserId = data?.claims?.sub;
+    userId = typeof claimsUserId === "string" ? claimsUserId : null;
+  } catch {
+    userId = null;
+  }
+
+  if (!userId && isProtectedPage(request.nextUrl.pathname)) {
+    const loginUrl = request.nextUrl.clone();
+    loginUrl.pathname = "/login";
+    loginUrl.search = "";
+    const redirectResponse = NextResponse.redirect(loginUrl);
+    for (const { name, value, options } of refreshedCookies) {
+      redirectResponse.cookies.set(name, value, options);
+    }
+    return redirectResponse;
+  }
+
+  const response = nextWithRequestContext(request, userId);
+  // Cookie hasil refresh WAJIB ikut ke browser. Tanpa ini browser terus
+  // mengirim token lama dan sesi tampak putus-putus (kadang bisa, kadang tidak).
+  for (const { name, value, options } of refreshedCookies) {
+    response.cookies.set(name, value, options);
+  }
   return response;
 }
 

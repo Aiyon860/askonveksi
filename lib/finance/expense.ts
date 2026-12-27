@@ -287,14 +287,28 @@ export type WorkbookProject = {
   latestPaidAt: string | null;
 };
 
+export type WorkbookProjectFilter = {
+  query: string;
+  from: Date | null;
+  to: Date | null;
+  status: IncomeListState["status"];
+  hppStatus: IncomeListState["hppStatus"];
+};
+
 /**
- * Project untuk workbook: semua project aktif dengan invoice terbit, bukan
- * hanya yang punya pembayaran pada periode. Rentang tanggal hanya membatasi
- * kolom "Pembayaran Periode".
+ * Project untuk workbook mengikuti filter halaman Project: rentang tanggal
+ * order (acceptedAt), status pembayaran, status HPP, dan pencarian. Tanpa
+ * rentang tanggal berarti semua tanggal.
  */
-export async function getProjectsForWorkbook(start: Date, end: Date): Promise<WorkbookProject[]> {
+export async function getProjectsForWorkbook(filter: WorkbookProjectFilter): Promise<WorkbookProject[]> {
   await requireActor(FINANCE_ROLES);
-  const orders = await getIncomeOrders({ status: "ACTIVE", invoice: { status: "ISSUED" } });
+  const orders = await getIncomeOrders(incomeWhere({
+    query: filter.query,
+    from: filter.from,
+    to: filter.to,
+    status: filter.status,
+    hppStatus: filter.hppStatus,
+  }));
   return orders.map((order) => {
     const item = mapIncome(order);
     const payment = order.payment;
@@ -313,7 +327,7 @@ export async function getProjectsForWorkbook(start: Date, end: Date): Promise<Wo
       .filter((transaction) => !transaction.isDeposit && (payment?.kind === "LUNAS" || Boolean(transaction.paymentTermId)))
       .reduce((sum, transaction) => sum.add(transaction.amount), new Prisma.Decimal(0));
     const periodPaid = transactions
-      .filter((transaction) => transaction.paidAt >= start && transaction.paidAt < end)
+      .filter((transaction) => (!filter.from || transaction.paidAt >= filter.from) && (!filter.to || transaction.paidAt < filter.to))
       .reduce((sum, transaction) => sum.add(transaction.amount), new Prisma.Decimal(0));
     const totalHpp = HPP_ROW_ORDER.reduce((sum, key) => {
       const value = item[key];

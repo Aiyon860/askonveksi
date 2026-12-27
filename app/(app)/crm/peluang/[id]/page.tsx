@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { notFound, redirect } from "next/navigation";
-import { ArrowLeft, CheckCircle2, FileDown, FileText, Paperclip } from "lucide-react";
+import { CheckCircle2, FileDown, FileText, Paperclip } from "lucide-react";
 
+import { BackButton } from "@/components/back-button";
 import { DocumentRevisionHistory } from "@/components/crm/document-revision-history";
 import { InvoiceForm } from "@/components/crm/invoice-form";
 import { InvoiceWorkflowSection } from "@/components/crm/invoice-workflow-section";
@@ -66,10 +67,7 @@ export default async function OpportunityDetailPage({ params, searchParams }: {
   return (
     <div className="flex min-w-0 max-w-full flex-col gap-6 overflow-x-clip">
       <div className="flex flex-col gap-3">
-        <Button variant="ghost" size="sm" render={<Link href="/crm" />} nativeButton={false} className="w-fit">
-          <ArrowLeft data-icon="inline-start" aria-hidden="true" />
-          Kembali ke pipeline
-        </Button>
+        <BackButton fallbackHref="/crm" className="w-fit" />
         <Suspense fallback={<Skeleton className="h-16 w-full" />}>
           <OpportunityHeader id={id} />
         </Suspense>

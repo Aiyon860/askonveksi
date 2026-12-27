@@ -84,7 +84,20 @@ function dateKeyLabel(value: string) {
   return `${String(day).padStart(2, "0")} ${MONTHS_ID[month - 1]} ${year}`;
 }
 
-function financePeriod(range: FinanceDateRange): FinanceWorkbookPeriod {
+function financePeriod(range: FinanceDateRange | null): FinanceWorkbookPeriod {
+  if (!range) {
+    return {
+      from: "",
+      to: "",
+      fromLabel: "",
+      toLabel: "",
+      label: "Semua tanggal",
+      rangeLabel: "SEMUA TANGGAL",
+      monthLabel: "SEMUA PERIODE",
+      monthTitle: "Semua Periode",
+      endDateLabel: "semua tanggal",
+    };
+  }
   const [year, month] = range.to.split("-").map(Number);
   const fromLabel = dateKeyLabel(range.from);
   const toLabel = dateKeyLabel(range.to);
@@ -223,21 +236,37 @@ async function getWorkbookPayments(range: FinanceDateRange): Promise<WorkbookPay
   });
 }
 
+export type FinanceWorkbookProjectFilters = {
+  query: string;
+  status: "all" | "DP" | "LUNAS" | "DEPOSIT";
+  hppStatus: "all" | "COMPLETE" | "INCOMPLETE";
+};
+
 export async function getFinanceWorkbookData({
   scope,
   range,
+  filters,
 }: {
   scope: FinanceWorkbookScope;
-  range: FinanceDateRange;
+  range: FinanceDateRange | null;
+  filters?: FinanceWorkbookProjectFilters;
 }): Promise<FinanceWorkbookData> {
   await requireActor(FINANCE_ROLES);
   const includeProjects = scope !== "pengeluaran";
   const includeExpenses = scope !== "pemasukan";
   const includePayments = scope !== "pemasukan";
   const [projects, expenses, payments] = await Promise.all([
-    includeProjects ? getProjectsForWorkbook(range.start, range.end) : Promise.resolve([]),
-    includeExpenses ? getWorkbookExpenses(range) : Promise.resolve([]),
-    includePayments ? getWorkbookPayments(range) : Promise.resolve([]),
+    includeProjects
+      ? getProjectsForWorkbook({
+          query: filters?.query ?? "",
+          from: range?.start ?? null,
+          to: range?.end ?? null,
+          status: filters?.status ?? "all",
+          hppStatus: filters?.hppStatus ?? "all",
+        })
+      : Promise.resolve([]),
+    includeExpenses && range ? getWorkbookExpenses(range) : Promise.resolve([]),
+    includePayments && range ? getWorkbookPayments(range) : Promise.resolve([]),
   ]);
   return {
     scope,
