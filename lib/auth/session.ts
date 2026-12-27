@@ -2,7 +2,7 @@ import "server-only";
 
 import type { AppRole } from "@prisma/client";
 import { cookies } from "next/headers";
-import { forbidden } from "next/navigation";
+import { forbidden, unstable_rethrow } from "next/navigation";
 import { cache } from "react";
 
 import { BRAND_COOKIE, canSwitchBrand, forcedBrandForRole, type Brand } from "@/lib/brand/config";
@@ -44,7 +44,10 @@ const resolveCurrentActor = cache(async (): Promise<Actor | null> => {
     const { data, error } = await supabase.auth.getClaims();
     authUserId = data?.claims?.sub;
     if (error) authUserId = undefined;
-  } catch {
+  } catch (error) {
+    // Error internal Next (mis. cookies() saat prerender) harus diteruskan agar
+    // rute ditandai dinamis; jangan dianggap sesi kosong.
+    unstable_rethrow(error);
     // Gangguan sesaat ke Supabase/JWKS diperlakukan seperti belum masuk,
     // bukan error 500 yang merobohkan halaman.
     return null;
@@ -70,7 +73,8 @@ const resolveCurrentActor = cache(async (): Promise<Actor | null> => {
         isActive: true,
       },
     });
-  } catch {
+  } catch (error) {
+    unstable_rethrow(error);
     return null;
   }
 
@@ -84,7 +88,8 @@ const resolveCurrentActor = cache(async (): Promise<Actor | null> => {
     try {
       const cookieStore = await cookies();
       rememberedBrand = parseBrandCookie(cookieStore.get(BRAND_COOKIE)?.value, actor.authUserId);
-    } catch {
+    } catch (error) {
+      unstable_rethrow(error);
       rememberedBrand = null;
     }
   }
