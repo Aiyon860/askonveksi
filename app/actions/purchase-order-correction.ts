@@ -36,7 +36,7 @@ function dateValue(value: string) {
 }
 
 /** Ganti segmen nama produk di kop dokumen saat produk di-rename, tanpa menimpa isian bebas lain. */
-function syncDocumentProductNames(value: string | null, renames: Map<string, string>) {
+function syncDocumentProductNames(value: string, renames: Map<string, string>) {
   if (!value || !renames.size) return value;
   const slash = value.indexOf("/");
   if (slash < 0) return value;

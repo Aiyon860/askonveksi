@@ -311,6 +311,7 @@ async function OpportunityContent({ id, initialTab, historyPage, documentId }: {
                         baseColor: purchaseOrder.baseColor ?? purchaseOrder.color,
                         variationColor: purchaseOrder.variationColor,
                         productCategoryId: purchaseOrder.productCategoryId,
+                        garmentType: purchaseOrder.garmentType,
                         decorationMethods: purchaseOrder.decorationMethods.length ? purchaseOrder.decorationMethods : (purchaseOrder.decorationMethod ? [purchaseOrder.decorationMethod] : []),
                         designNotes: purchaseOrder.designNotes ?? "",
                         rosterExtraLabel: null,
