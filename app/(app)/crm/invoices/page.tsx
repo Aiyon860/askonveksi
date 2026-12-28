@@ -2,6 +2,7 @@ import { Receipt } from "lucide-react";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 
+import { DeleteInvoiceButton } from "@/components/crm/delete-invoice-button";
 import { InvoiceDetail } from "@/components/crm/invoice-detail";
 import { InvoiceDeliveryActions } from "@/components/crm/invoice-delivery-actions";
 import { InvoiceFilterSheet } from "@/components/crm/invoice-filter-sheet";
@@ -18,6 +19,8 @@ import { Badge } from "@/components/ui/badge";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { OWNER_ACTION_ROLES, CRM_VIEW_ROLES, hasRole } from "@/lib/auth/permissions";
+import { requireActor } from "@/lib/auth/session";
 import { getInvoices, type InvoiceListSort, type InvoiceListStatus, type InvoicePaymentStatus, type SortDirection } from "@/lib/crm/data";
 import { parseDocumentDateRange } from "@/lib/crm/document-list-filters";
 import { formatCurrency, formatDate } from "@/lib/crm/format";
@@ -116,6 +119,8 @@ async function InvoicesTableSection({ searchParams }: { searchParams: SearchPara
   const rawDirection = first(params.order);
   const direction = DIRECTIONS.find((item) => item === rawDirection) ?? defaultDirection(sort);
   const state = { query, status, paymentStatus, from: range.from, to: range.to, page, pageSize, sort, direction } satisfies TableState;
+  const actor = await requireActor(CRM_VIEW_ROLES);
+  const canDeleteInvoice = hasRole(actor.role, OWNER_ACTION_ROLES);
   const { items, total, pageCount } = await getInvoices({ query, status, paymentStatus, start: range.start, end: range.end, page, pageSize, sort, direction });
   const persistent = {
     q: query || undefined,
@@ -164,9 +169,9 @@ async function InvoicesTableSection({ searchParams }: { searchParams: SearchPara
     </div>
     {items.length ? <TableViewport className="min-h-0 flex-1">
       <Table className="min-w-5xl" containerClassName="min-h-0 flex-1 overflow-auto">
-        <TableHeader className="sticky top-0 bg-muted"><TableRow className="hover:bg-muted"><TableHead className="w-16 text-center">No</TableHead><SortableTableHead label="No. Invoice" href={sortHref(state, "invoiceNo")} active={sort === "invoiceNo"} direction={direction} /><SortableTableHead label="Customer" href={sortHref(state, "customer")} active={sort === "customer"} direction={direction} /><SortableTableHead label="No. PO" href={sortHref(state, "purchaseOrderNo")} active={sort === "purchaseOrderNo"} direction={direction} /><SortableTableHead label="Status" href={sortHref(state, "status")} active={sort === "status"} direction={direction} /><TableHead className="min-w-32">Pembayaran</TableHead><SortableTableHead label="Total" href={sortHref(state, "total")} active={sort === "total"} direction={direction} className="text-left" /><SortableTableHead label="Tanggal dibuat" href={sortHref(state, "createdAt")} active={sort === "createdAt"} direction={direction} /><TableHead className="w-24 text-center"><span className="sr-only">Aksi</span></TableHead></TableRow></TableHeader>
+        <TableHeader className="sticky top-0 bg-muted"><TableRow className="hover:bg-muted"><TableHead className="w-16 text-center">No</TableHead><SortableTableHead label="No. Invoice" href={sortHref(state, "invoiceNo")} active={sort === "invoiceNo"} direction={direction} /><SortableTableHead label="Customer" href={sortHref(state, "customer")} active={sort === "customer"} direction={direction} /><SortableTableHead label="No. PO" href={sortHref(state, "purchaseOrderNo")} active={sort === "purchaseOrderNo"} direction={direction} /><SortableTableHead label="Status" href={sortHref(state, "status")} active={sort === "status"} direction={direction} /><TableHead className="min-w-32">Pembayaran</TableHead><SortableTableHead label="Total" href={sortHref(state, "total")} active={sort === "total"} direction={direction} className="text-left" /><SortableTableHead label="Tanggal dibuat" href={sortHref(state, "createdAt")} active={sort === "createdAt"} direction={direction} /><TableHead className="w-44 text-center"><span className="sr-only">Aksi</span></TableHead></TableRow></TableHeader>
         <TableBody>{items.map((item, index) => <InvoiceDetail key={item.id} id={item.id}>
-          <TableCell className="text-center font-mono text-muted-foreground tabular-nums">{(page - 1) * pageSize + index + 1}</TableCell><TableCell className="font-mono">{item.invoiceNo}</TableCell><TableCell>{item.opportunity.customer.name ?? item.snapshotCustomerName}</TableCell><TableCell className="font-mono">{item.purchaseOrder.purchaseOrderNo}</TableCell><TableCell><InvoiceStatusBadge status={item.status} /></TableCell><TableCell><InvoicePaymentBadge status={item.paymentStatus} /></TableCell><TableCell className="text-left tabular-nums">{formatCurrency(item.total)}</TableCell><TableCell>{formatDate(item.createdAt)}</TableCell><TableCell className="text-center"><div className="flex items-center justify-center"><DocumentPrintButton href={`/api/crm/invoice/${item.id}/pdf`} label={`Print ${item.invoiceNo}`} />{item.status === "ISSUED" ? <InvoiceDeliveryActions invoiceId={item.id} invoiceNo={item.invoiceNo} compact /> : null}</div></TableCell>
+          <TableCell className="text-center font-mono text-muted-foreground tabular-nums">{(page - 1) * pageSize + index + 1}</TableCell><TableCell className="font-mono">{item.invoiceNo}</TableCell><TableCell>{item.opportunity.customer.name ?? item.snapshotCustomerName}</TableCell><TableCell className="font-mono">{item.purchaseOrder.purchaseOrderNo}</TableCell><TableCell><InvoiceStatusBadge status={item.status} /></TableCell><TableCell><InvoicePaymentBadge status={item.paymentStatus} /></TableCell><TableCell className="text-left tabular-nums">{formatCurrency(item.total)}</TableCell><TableCell>{formatDate(item.createdAt)}</TableCell><TableCell className="text-center"><div className="flex items-center justify-center gap-1 whitespace-nowrap"><DocumentPrintButton href={`/api/crm/invoice/${item.id}/pdf`} label={`Print ${item.invoiceNo}`} />{item.status === "ISSUED" ? <InvoiceDeliveryActions invoiceId={item.id} invoiceNo={item.invoiceNo} compact /> : null}{canDeleteInvoice ? <DeleteInvoiceButton invoiceId={item.id} invoiceNo={item.invoiceNo} version={item.version} /> : null}</div></TableCell>
         </InvoiceDetail>)}</TableBody>
       </Table>
       <DataPagination pathname="/crm/invoices" page={page} pageCount={pageCount} total={total} pageSize={pageSize} pageSizeOptions={DATA_PAGE_SIZES} params={persistent} className="border-t px-4 py-3" />
@@ -194,7 +199,7 @@ function InvoicesTableFallback() {
           columns={9}
           rows={8}
           className="min-w-5xl"
-          columnWidths={["w-12", "w-32", "w-36", "w-32", "w-20", "w-28", "w-24", "w-24", "w-14"]}
+          columnWidths={["w-12", "w-32", "w-36", "w-32", "w-20", "w-28", "w-24", "w-24", "w-44"]}
         />
       </div>
       <div className="flex items-center justify-between gap-4 border-t px-4 py-3">

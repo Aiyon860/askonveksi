@@ -345,7 +345,12 @@ async function OpportunityContent({ id, initialTab, historyPage, documentId }: {
                             const sizeId = row.sizeId ?? findGarmentSizeByName(sizeIdByName, row.size) ?? row.size.toLocaleLowerCase("id-ID");
                             matrix[`${row.sleeveLength}:${sizeId}`] = Math.max(0, Math.trunc(row.quantity));
                           }
-                          const accessoryQuantity = purchaseOrder.garmentType === "AKSESORI"
+                          // Produk aksesori ditentukan per item (PO boleh campur kemeja + bendera),
+                          // bukan dari garmentType header PO.
+                          const itemGarmentType = poItem.garmentType
+                            ?? categoryOptions.find((category) => category.id === poItem.productCategoryId)?.garmentType
+                            ?? purchaseOrder.garmentType;
+                          const accessoryQuantity = itemGarmentType === "AKSESORI"
                             ? String(itemSizes.reduce((sum, row) => sum + Math.max(0, Math.trunc(row.quantity)), 0) || "")
                             : "";
                           // Revisi desain diurutkan terbaru dulu; gambar acuan = versi terakhir produk ini.

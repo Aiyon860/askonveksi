@@ -1995,6 +1995,7 @@ const getCachedInvoices = unstable_cache(
           snapshotCustomerName: true,
           snapshotCompanyName: true,
           status: true,
+          version: true,
           total: true,
           createdAt: true,
           opportunityId: true,
