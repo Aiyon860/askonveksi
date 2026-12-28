@@ -35,6 +35,23 @@ function dateValue(value: string) {
   return date;
 }
 
+/** Ganti segmen nama produk di kop dokumen saat produk di-rename, tanpa menimpa isian bebas lain. */
+function syncDocumentProductNames(value: string | null, renames: Map<string, string>) {
+  if (!value || !renames.size) return value;
+  const slash = value.indexOf("/");
+  if (slash < 0) return value;
+  const head = value.slice(0, slash + 1);
+  const segments = value.slice(slash + 1).split(", ");
+  let changed = false;
+  const next = segments.map((segment) => {
+    const replacement = renames.get(segment.trim());
+    if (!replacement) return segment;
+    changed = true;
+    return segment.replace(segment.trim(), replacement);
+  });
+  return changed ? `${head}${next.join(", ")}` : value;
+}
+
 /**
  * Koreksi data PO disepakati tanpa membatalkan invoice. Ukuran, jumlah, dan harga
  * tetap terkunci karena invoice memakai angka tersebut; field di sini hanya identitas
@@ -379,6 +396,13 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
       throw new UserFacingError("Data produk berubah. Muat ulang halaman lalu coba lagi.");
     }
     const oldRankById = new Map(purchaseOrder.items.map((item, index) => [item.id, index] as const));
+    const productRenames = new Map<string, string>();
+    parsed.data.items.forEach((item, position) => {
+      const current = matchedItems[position];
+      if (current && current.name !== item.name) productRenames.set(current.name, item.name);
+    });
+    const nextNamaPO = syncDocumentProductNames(parsed.data.namaPO ?? "", productRenames);
+    const nextNamaPOPenjahit = syncDocumentProductNames(parsed.data.namaPOPenjahit ?? "", productRenames);
 
     // Desain customer boleh diganti walau invoice aktif: gambar tidak dipakai untuk
     // menghitung qty/harga, jadi versi baru ditambahkan tanpa mengubah nilai invoice.
@@ -414,8 +438,8 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
       if ((from ?? "") !== (to ?? "")) diffs.push({ field, label, from: from || null, to: to || null });
     };
 
-    addDiff("namaPO", auditFieldLabel("namaPO"), purchaseOrder.namaPO, parsed.data.namaPO ?? null);
-    addDiff("namaPOPenjahit", auditFieldLabel("namaPOPenjahit"), purchaseOrder.namaPOPenjahit, parsed.data.namaPOPenjahit ?? null);
+    addDiff("namaPO", auditFieldLabel("namaPO"), purchaseOrder.namaPO, nextNamaPO || null);
+    addDiff("namaPOPenjahit", auditFieldLabel("namaPOPenjahit"), purchaseOrder.namaPOPenjahit, nextNamaPOPenjahit || null);
     addDiff("instansi", auditFieldLabel("instansi"), purchaseOrder.instansi, parsed.data.instansi);
     addDiff("orderDate", auditFieldLabel("orderDate"), dateText(purchaseOrder.orderDate), parsed.data.orderDate ?? null);
     addDiff("deadline", auditFieldLabel("deadline"), dateText(purchaseOrder.deadline), parsed.data.deadline ?? null);
@@ -481,8 +505,8 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
         data: {
           version: { increment: 1 },
           productName: firstItem.name,
-          namaPO: parsed.data.namaPO ?? "",
-          namaPOPenjahit: parsed.data.namaPOPenjahit ?? "",
+          namaPO: nextNamaPO,
+          namaPOPenjahit: nextNamaPOPenjahit,
           instansi: parsed.data.instansi,
           material: firstItem.material,
           // Kolom header = warna produk pertama (legacy); warna asli per item.

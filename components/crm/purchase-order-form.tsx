@@ -924,7 +924,7 @@ export function PurchaseOrderForm({
                       onKeyDown={(event) => { if (["-", "+", ".", ",", "e", "E"].includes(event.key)) event.preventDefault(); }}
                       onChange={(event) => updateAccessoryQuantity(item, event.currentTarget.value)}
                       aria-label={`Jumlah produk ${item.name || index + 1}`}
-                      className="w-full text-center font-mono tabular-nums"
+                      className="w-full text-center font-mono tabular-nums disabled:opacity-100"
                     />
                   </Field>
                 </div>
@@ -979,7 +979,7 @@ export function PurchaseOrderForm({
                           <TableCell className="font-medium">{sleeveLength === "PENDEK" ? "Pendek" : "Panjang"}</TableCell>
                           {columns.map((size) => {
                             const key = `${sleeveLength}:${size.id}`;
-                            return <TableCell key={size.id} className="p-2"><input type="hidden" name={`${prefix}sizeId`} value={size.id} /><input type="hidden" name={`${prefix}sleeveLength`} value={sleeveLength} /><Input name={`${prefix}sizeQuantity`} type="number" min={0} max={10_000_000} step={1} inputMode="numeric" required disabled={lockInvoiceQuantities || undefined} value={item.matrix[key] ?? 0} onFocus={(event) => event.currentTarget.select()} onKeyDown={(event) => { if (["-", "+", ".", ",", "e", "E"].includes(event.key)) event.preventDefault(); }} onChange={(event) => updateMatrixValue(item, key, event.currentTarget.value)} aria-label={`${sleeveLength === "PENDEK" ? "Pendek" : "Panjang"} ukuran ${size.name} produk ${index + 1}`} className="w-full min-w-0 text-center font-mono tabular-nums" /></TableCell>;
+                            return <TableCell key={size.id} className="p-2"><input type="hidden" name={`${prefix}sizeId`} value={size.id} /><input type="hidden" name={`${prefix}sleeveLength`} value={sleeveLength} /><Input name={`${prefix}sizeQuantity`} type="number" min={0} max={10_000_000} step={1} inputMode="numeric" required disabled={lockInvoiceQuantities || undefined} value={item.matrix[key] ?? 0} onFocus={(event) => event.currentTarget.select()} onKeyDown={(event) => { if (["-", "+", ".", ",", "e", "E"].includes(event.key)) event.preventDefault(); }} onChange={(event) => updateMatrixValue(item, key, event.currentTarget.value)} aria-label={`${sleeveLength === "PENDEK" ? "Pendek" : "Panjang"} ukuran ${size.name} produk ${index + 1}`} className="w-full min-w-0 text-center font-mono tabular-nums disabled:opacity-100" /></TableCell>;
                           })}
                           <TableCell className={numericCellClass(rowTotal(columns, item, sleeveLength), "text-right font-mono font-medium tabular-nums")}>{rowTotal(columns, item, sleeveLength)}</TableCell>
                         </TableRow>

@@ -37,6 +37,7 @@ import {
   createCustomerSchema,
   createProspectCustomerSchema,
   createOpportunitySchema,
+  deleteInvoiceSchema,
   deleteProspectSchema,
   entityIdSchema,
   firstValidationMessage,
@@ -63,10 +64,11 @@ import {
   validateOpenOpportunitySchedule,
   voidPaymentTransactionSchema,
 } from "@/lib/crm/validation";
+import { deleteInvoiceRecord } from "@/lib/crm/invoice-delete";
 import { deleteProspectRecord } from "@/lib/crm/prospect-delete";
 import { getPrismaClient } from "@/lib/prisma";
 import { proofRequired, uploadPaymentProof, type PaymentProof } from "@/lib/payment-proof";
-import { erpStorage, PO_DESIGNS_BUCKET } from "@/lib/storage/erp-storage";
+import { erpStorage, PAYMENT_PROOFS_BUCKET, PO_DESIGNS_BUCKET } from "@/lib/storage/erp-storage";
 import { ensureProductionWorkOrder } from "@/lib/production/service";
 import { enqueueIssuedInvoiceWhatsAppJob, enqueueManualWhatsAppMessage } from "@/lib/whatsapp/jobs";
 import { DEFAULT_ORDER_REMINDER_TEMPLATE, renderWhatsAppTemplate } from "@/lib/whatsapp/core";
@@ -4716,6 +4718,56 @@ export async function cancelPurchaseOrderAction(formData: FormData) {
       `/crm/peluang/${result.opportunityId}?tab=po`,
       "notice",
       `PO ${result.previousLabel.toLowerCase()} dibatalkan oleh ${actor.name}. Alasan: ${parsed.data.cancelReason}`,
+    );
+  });
+}
+
+/**
+ * Hapus permanen invoice dari tabel Invoice beserta Sales Order, transaksi
+ * keuangan, produksi, WhatsApp, dan riwayatnya; peluang kembali ke Negosiasi.
+ */
+export async function deleteInvoiceAction(formData: FormData) {
+  return runRedirectingAction("/crm/invoices", async () => {
+    await requireActor(OWNER_ACTION_ROLES);
+    const parsed = deleteInvoiceSchema.safeParse({
+      invoiceId: formValue(formData, "invoiceId"),
+      version: formValue(formData, "version"),
+    });
+    if (!parsed.success) throw new UserFacingError(firstValidationMessage(parsed.error));
+
+    const deleted = await getPrismaClient().$transaction(
+      (tx) => deleteInvoiceRecord(tx, parsed.data),
+      DEAL_TRANSACTION_OPTIONS,
+    );
+
+    // Bukti pembayaran di storage dibersihkan setelah commit agar kegagalan
+    // storage tidak membatalkan penghapusan data yang sudah sah.
+    if (deleted.proofPaths.length) {
+      const { error } = await erpStorage(PAYMENT_PROOFS_BUCKET).remove(deleted.proofPaths);
+      if (error) console.error("[invoice-delete] gagal menghapus bukti pembayaran", error.message);
+    }
+
+    revalidatePath("/crm");
+    revalidatePath("/crm/invoices");
+    revalidatePath("/crm/prospek");
+    revalidatePath("/customers");
+    revalidatePath("/dashboard");
+    revalidatePath("/keuangan");
+    revalidatePath("/produksi");
+    revalidatePath("/sales-orders");
+    revalidatePath(`/crm/peluang/${deleted.opportunityId}`);
+    if (deleted.salesOrderId) revalidatePath(`/sales-orders/${deleted.salesOrderId}`);
+    revalidateTag("invoices", { expire: 0 });
+    revalidateTag("sales-orders", { expire: 0 });
+    revalidateTag("production-board", { expire: 0 });
+    revalidateTag("pipeline-data", { expire: 0 });
+    revalidateTag("finance-overview", { expire: 0 });
+    revalidateCustomerReminders();
+
+    return flashMessagePath(
+      "/crm/invoices",
+      "notice",
+      `Invoice ${deleted.invoiceNo} beserta seluruh data dan pencatatan keuangannya dihapus permanen.`,
     );
   });
 }

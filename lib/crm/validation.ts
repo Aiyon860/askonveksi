@@ -86,6 +86,11 @@ export const deleteProspectSchema = z.object({
   version: requiredVersion,
 });
 
+export const deleteInvoiceSchema = z.object({
+  invoiceId: entityIdSchema,
+  version: requiredVersion,
+});
+
 export const archiveCustomerSchema = z.object({
   customerId: entityIdSchema,
   version: requiredVersion,
