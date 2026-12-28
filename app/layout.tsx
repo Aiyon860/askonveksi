@@ -52,6 +52,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           }}
         />
         <Toaster>{children}</Toaster>
+        {/* Wadah overlay editor glide-data-grid; harus anak terakhir <body>. */}
+        <div id="portal" />
       </body>
     </html>
   );

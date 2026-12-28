@@ -467,7 +467,11 @@ export const paymentDeadlineUpdateSchema = z.object({
 export const payPendingInitialPaymentSchema = z.object({
   invoiceId: entityIdSchema,
   paymentMethodId: entityIdSchema,
-  amount: moneyValueSchema.optional(),
+  // Form pembayaran awal tidak mengirim nominal: kosong/null = pakai nominal jadwal DP.
+  amount: z.preprocess(
+    (value) => (value === null || (typeof value === "string" && value.trim() === "") ? undefined : value),
+    moneyValueSchema.optional(),
+  ),
   paidAt: optionalText(32),
   reference: optionalText(120),
   note: optionalText(1000),
