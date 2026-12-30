@@ -25,7 +25,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { numericCellClass } from "@/lib/table-alignment";
 import { Textarea } from "@/components/ui/textarea";
 import { DECORATION_METHOD_LABEL, DECORATION_METHODS, DEFAULT_ROSTER_EXTRA_LABEL, effectiveRosterExtraLabel, GARMENT_TYPE_LABEL } from "@/lib/crm/constants";
-import { CUSTOM_PRODUCTION_DEADLINE_VALUE, isProductionDeadlinePreset, productionDeadlineOptions } from "@/lib/crm/production-deadline";
 import { buildPurchaseOrderName, buildPurchaseOrderPenjahitName } from "@/lib/crm/purchase-order-name";
 import { findGarmentSizeByName, normalizeGarmentSizeName } from "@/lib/crm/size-aliases";
 import { defaultPoCustomSize, poSizeColumns, remapPoSizeColumn, savedPoCustomSize } from "@/lib/crm/po-size-columns";
@@ -51,6 +50,8 @@ export type PurchaseOrderItemValues = {
   productCategoryId: string;
   decorationMethods: string[];
   designNotes: string;
+  /** Deadline PO per produk (opsional, format YYYY-MM-DD; kosong = tanpa deadline). */
+  deadline: string;
   /** Gambar desain customer versi terakhir (dipakai PDF). Diisi saat Edit PO disepakati. */
   designs?: Array<{ id: string; name: string }>;
   matrix: Record<string, number>;
@@ -75,7 +76,6 @@ type PurchaseOrderFormValues = {
   orderDate: string;
   sampleSize: string;
   notes: string;
-  deadline: string;
   designDeadline: string;
   depositRequired: boolean;
   items: PurchaseOrderItemValues[];
@@ -94,7 +94,7 @@ function emptyMatrix(sizeOptions: SizeOption[]) {
 
 function newItem(key: string, sizeOptions: SizeOption[], name = ""): PurchaseOrderItemValues {
   const customSize = defaultPoCustomSize(sizeOptions);
-  return { key, name, pola: "", material: "", baseColor: "", variationColor: "", productCategoryId: "", decorationMethods: [], designNotes: "", matrix: emptyMatrix(poSizeColumns(sizeOptions, customSize, {})), customSize, rosterMode: "none", roster: [], rosterExtraLabel: "", accessoryQuantity: "" };
+  return { key, name, pola: "", material: "", baseColor: "", variationColor: "", productCategoryId: "", decorationMethods: [], designNotes: "", deadline: "", matrix: emptyMatrix(poSizeColumns(sizeOptions, customSize, {})), customSize, rosterMode: "none", roster: [], rosterExtraLabel: "", accessoryQuantity: "" };
 }
 
 /**
@@ -160,7 +160,7 @@ function reconcileRoster(prev: RosterRow[], desired: Array<{ sizeId: string; sle
   });
 }
 
-const AUTOSAVE_VERSION = 9;
+const AUTOSAVE_VERSION = 10;
 
 export function PurchaseOrderForm({
   opportunityId,
@@ -232,6 +232,7 @@ export function PurchaseOrderForm({
           material: item.material || (index === 0 ? values.material ?? "" : ""),
           baseColor: item.baseColor || (index === 0 ? values.baseColor ?? "" : ""),
           variationColor: item.variationColor || (index === 0 ? values.variationColor ?? "" : ""),
+          deadline: item.deadline ?? "",
           rosterExtraLabel: item.rosterExtraLabel ?? "",
           customSize,
           matrix: resolveMatrix(item.matrix, poSizeColumns(sizeOptions, customSize, item.matrix)).matrix,
@@ -270,14 +271,9 @@ export function PurchaseOrderForm({
   const effectiveGarmentType = hasCategoryOptions ? selectedCategory?.garmentType ?? "" : garmentType;
   const legacyCategory = hasCategoryOptions && Boolean(values?.garmentType) && !selectedCategory;
   const [selectedOrderDate, setSelectedOrderDate] = useState(orderDate);
-  const [deadline, setDeadline] = useState(values?.deadline ?? "");
-  const [deadlineMode, setDeadlineMode] = useState<"PRESET" | "CUSTOM">(() => (
-    values?.deadline && !isProductionDeadlinePreset(values.deadline, orderDate) ? "CUSTOM" : "PRESET"
-  ));
   const [designDeadline, setDesignDeadline] = useState(values?.designDeadline ?? "");
   // Checkbox Deposit: gate tombol Isi Deposit di tab PO; dapat dicentang sebelum draft terbuat.
   const [depositRequired, setDepositRequired] = useState(values?.depositRequired ?? false);
-  const [hasChangedOrderDate, setHasChangedOrderDate] = useState(false);
   // Naikkan untuk me-remount input file (uncontrolled) saat formulir dikosongkan.
   const [clearVersion, setClearVersion] = useState(0);
   const [previewState, setPreviewState] = useState<Record<string, { loading: boolean; error: string | null }>>({});
@@ -325,10 +321,6 @@ export function PurchaseOrderForm({
   const masterSizeByName = useMemo(
     () => new Map(allSizes.map((size) => [size.name.toLocaleLowerCase("id-ID"), size])),
     [allSizes],
-  );
-  const deadlineOptions = useMemo(
-    () => productionDeadlineOptions(selectedOrderDate || jakartaToday(), hasChangedOrderDate ? undefined : values?.deadline),
-    [hasChangedOrderDate, selectedOrderDate, values?.deadline],
   );
   const formRef = useRef<HTMLFormElement>(null);
   const failedSubmissionRef = useRef<FormData | null>(null);
@@ -387,8 +379,8 @@ export function PurchaseOrderForm({
           namaPOPenjahit,
           namaPOPenjahitTouched,
           depositRequired,
-          items: items.map(({ key, name, pola, baseColor, variationColor, productCategoryId, decorationMethods, designNotes, matrix, customSize, rosterMode, roster, rosterExtraLabel, accessoryQuantity }) => ({
-            key, name, pola, baseColor, variationColor, productCategoryId, decorationMethods, designNotes, matrix, customSize, rosterMode, rosterExtraLabel,
+          items: items.map(({ key, name, pola, material, baseColor, variationColor, productCategoryId, decorationMethods, designNotes, deadline, matrix, customSize, rosterMode, roster, rosterExtraLabel, accessoryQuantity }) => ({
+            key, name, pola, material, baseColor, variationColor, productCategoryId, decorationMethods, designNotes, deadline, matrix, customSize, rosterMode, rosterExtraLabel,
             roster: roster.map(({ key: rowKey, memberId, name: rowName, jabatan, sizeId, sleeveLength }) => ({ key: rowKey, memberId, name: rowName, jabatan, sizeId, sleeveLength })),
             accessoryQuantity,
           })),
@@ -464,11 +456,8 @@ export function PurchaseOrderForm({
     setGarmentType("");
     setProductCategoryId("");
     setSelectedOrderDate(jakartaToday());
-    setDeadline("");
-    setDeadlineMode("PRESET");
     setDesignDeadline("");
     setDepositRequired(false);
-    setHasChangedOrderDate(false);
     setPreviewState({});
     clearAllDesignPreviews();
     setPendingSizes({});
@@ -483,6 +472,7 @@ export function PurchaseOrderForm({
           baseColor: "",
           variationColor: "",
           designNotes: "",
+          deadline: "",
           designs: [],
         }))
       : [newItem(`item-${Date.now()}`, sizeOptions)]);
@@ -711,45 +701,7 @@ export function PurchaseOrderForm({
               <Field><FieldLabel htmlFor={`po-garment-${fieldKey}`} required>Jenis pakaian</FieldLabel><NativeSelect id={`po-garment-${fieldKey}`} name="garmentType" required disabled={lockInvoiceQuantities || undefined} value={garmentType} onChange={(event) => setGarmentType(event.currentTarget.value)}><NativeSelectOption value="" disabled>Pilih jenis pakaian</NativeSelectOption><NativeSelectOption value="JERSEY">Jersey</NativeSelectOption><NativeSelectOption value="NON_JERSEY">Non-jersey</NativeSelectOption></NativeSelect></Field>
             )}
             <Field><FieldLabel htmlFor={`po-instansi-${fieldKey}`} required>Perusahaan/Instansi</FieldLabel><Input id={`po-instansi-${fieldKey}`} name="instansi" required minLength={2} maxLength={160} value={header.instansi} onChange={(event) => setHeader((prev) => ({ ...prev, instansi: event.target.value }))} placeholder="Contoh: PT Maju / Dinas Pendidikan" /></Field>
-            <Field><FieldLabel htmlFor={`po-order-date-${fieldKey}`}>Tanggal order</FieldLabel><Input id={`po-order-date-${fieldKey}`} name="orderDate" type="date" value={selectedOrderDate} onChange={(event) => { const nextOrderDate = event.currentTarget.value; setSelectedOrderDate(nextOrderDate); setDeadline(""); setDeadlineMode("PRESET"); setDesignDeadline((current) => current && current < nextOrderDate ? "" : current); setHasChangedOrderDate(true); }} /></Field>
-            <Field>
-              <FieldLabel htmlFor={`po-deadline-${fieldKey}`}>Deadline produksi (opsional)</FieldLabel>
-              <NativeSelect
-                id={`po-deadline-${fieldKey}`}
-                value={deadlineMode === "CUSTOM" ? CUSTOM_PRODUCTION_DEADLINE_VALUE : deadline}
-                onChange={(event) => {
-                  const next = event.currentTarget.value;
-                  if (next === CUSTOM_PRODUCTION_DEADLINE_VALUE) {
-                    setDeadlineMode("CUSTOM");
-                    setDeadline("");
-                  } else {
-                    setDeadlineMode("PRESET");
-                    setDeadline(next);
-                  }
-                }}
-                className="w-full"
-              >
-                <NativeSelectOption value="">Tanpa deadline</NativeSelectOption>
-                {deadlineOptions.map((option) => (
-                  <NativeSelectOption key={option.value} value={option.value}>{option.label}</NativeSelectOption>
-                ))}
-                <NativeSelectOption value={CUSTOM_PRODUCTION_DEADLINE_VALUE}>Tanggal kustom</NativeSelectOption>
-              </NativeSelect>
-              {deadlineMode === "CUSTOM" ? (
-                <Input
-                  id={`po-deadline-custom-${fieldKey}`}
-                  name="deadline"
-                  type="date"
-                  min={selectedOrderDate || jakartaToday()}
-                  value={deadline}
-                  aria-label="Tanggal deadline produksi kustom"
-                  onChange={(event) => setDeadline(event.currentTarget.value)}
-                />
-              ) : (
-                <input type="hidden" name="deadline" value={deadline} />
-              )}
-              <FieldDescription>Opsional — biarkan “Tanpa deadline” bila belum ada tanggal; di dokumen tampil “-”. Dihitung dari tanggal order, atau pilih tanggal kustom.</FieldDescription>
-            </Field>
+            <Field><FieldLabel htmlFor={`po-order-date-${fieldKey}`}>Tanggal order</FieldLabel><Input id={`po-order-date-${fieldKey}`} name="orderDate" type="date" value={selectedOrderDate} onChange={(event) => { const nextOrderDate = event.currentTarget.value; setSelectedOrderDate(nextOrderDate); setDesignDeadline((current) => current && current < nextOrderDate ? "" : current); }} /></Field>
             <Field><FieldLabel htmlFor={`po-design-deadline-${fieldKey}`} required>Deadline upload desain</FieldLabel><Input id={`po-design-deadline-${fieldKey}`} name="designDeadline" type="date" required min={selectedOrderDate || jakartaToday()} value={designDeadline} onChange={(event) => setDesignDeadline(event.currentTarget.value)} /></Field>
             <Field>
               <FieldLabel htmlFor={`po-deposit-required-${fieldKey}`}>Deposit</FieldLabel>
@@ -863,6 +815,18 @@ export function PurchaseOrderForm({
                     placeholder="Opsional, contoh: Kuning (K-04)"
                     aria-label={`Warna variasi produk ${index + 1}`}
                   />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor={`${prefix}deadline-${fieldKey}`}>Deadline PO produk (opsional)</FieldLabel>
+                  <Input
+                    id={`${prefix}deadline-${fieldKey}`}
+                    name={`${prefix}deadline`}
+                    type="date"
+                    value={item.deadline}
+                    onChange={(event) => updateItem(item.key, { deadline: event.currentTarget.value })}
+                    aria-label={`Deadline PO produk ${index + 1}`}
+                  />
+                  <FieldDescription>Kosongkan bila tidak ada deadline; di dokumen tampil “-”.</FieldDescription>
                 </Field>
                 {hasCategoryOptions && items.length > 1 ? (
                   <Field>

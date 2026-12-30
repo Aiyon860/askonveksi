@@ -1744,7 +1744,7 @@ test("PDF PO punya varian customer dan penjahit dengan deadline merah", async ()
   assert.match(pdfSource, /PurchaseOrderPdfVariant/);
   // Deadline selalu disorot merah + bold, bukan hanya saat lewat tanggal.
   assert.match(pdfSource, /DEADLINE_RED/);
-  assert.match(pdfSource, /\{ label: "Deadline", value: formatDate\(data\.deadline\), highlight: true \}/);
+  assert.match(pdfSource, /\{ label: "Deadline", value: formatDate\(customerDeadline\), highlight: true \}/);
   // Kop ringkas: sel logo + tabel dua kolom, dan judul POLA di tengah bar bergaris.
   assert.match(pdfSource, /HEADER_LOGO_CELL_WIDTH/);
   assert.match(pdfSource, /borderColor: BORDER/);
@@ -1945,7 +1945,7 @@ test("Revisi PO: warna per produk, kategori Lainnya, multi desain penjahit, PDF 
   assert.match(formSource, /name=\{`\$\{prefix\}variationColor`\}/);
   assert.doesNotMatch(formSource, /name="baseColor"/);
   assert.doesNotMatch(formSource, /name="variationColor"/);
-  assert.match(formSource, /const AUTOSAVE_VERSION = 9;/);
+  assert.match(formSource, /const AUTOSAVE_VERSION = 10;/);
   assert.match(formSource, /Tambah produk\s*</);
   assert.doesNotMatch(formSource, /Tambah produk \(warna sama\)/);
   assert.match(formSource, /Setiap produk punya warna sendiri/);

@@ -846,7 +846,7 @@ export const getOpportunityDetail = cache(async function getOpportunityDetail(op
           version: true,
           createdAt: true,
           createdBy: { select: { name: true } },
-          items: { select: { id: true, position: true, name: true, pola: true, material: true, baseColor: true, variationColor: true, productCategoryId: true, garmentType: true, decorationMethods: true, designNotes: true, penjahitDeadline: true, sampleQty: true, sampleSize: true, sampleSleeve: true, sampleName: true, rosterExtraLabel: true, penjahitDesignPath: true, penjahitDesignName: true, designs: { select: { id: true, originalName: true }, orderBy: { position: "asc" } } }, orderBy: { position: "asc" } },
+          items: { select: { id: true, position: true, name: true, pola: true, material: true, baseColor: true, variationColor: true, productCategoryId: true, garmentType: true, decorationMethods: true, designNotes: true, deadline: true, penjahitDeadline: true, sampleQty: true, sampleSize: true, sampleSleeve: true, sampleName: true, rosterExtraLabel: true, penjahitDesignPath: true, penjahitDesignName: true, designs: { select: { id: true, originalName: true }, orderBy: { position: "asc" } } }, orderBy: { position: "asc" } },
           sizes: { select: { id: true, position: true, itemId: true, sizeId: true, size: true, sleeveLength: true, quantity: true }, orderBy: { position: "asc" } },
           rosterEntries: { select: { id: true, position: true, itemId: true, memberId: true, name: true, jabatan: true, sizeId: true, size: true, sleeveLength: true }, orderBy: { position: "asc" } },
           attachments: { select: { id: true, originalName: true, contentType: true, sizeBytes: true, kind: true, caption: true }, orderBy: { createdAt: "asc" } },
@@ -1888,8 +1888,8 @@ const getCachedPurchaseOrders = unstable_cache(
           // Deposit desain dicatat langsung pada PO (sebelum invoice ada).
           depositRequired: true,
           deposit: { select: { amount: true, paidAt: true } },
-          // Status upload desain: progres per produk + total versi yang pernah diunggah.
-          items: { select: { id: true } },
+          // Status upload desain: progres per produk + deadline PO per produk.
+          items: { select: { id: true, name: true, deadline: true } },
           designTask: { select: { revisions: { select: { itemId: true } } } },
         },
         orderBy: purchaseOrderOrderBy(sort, direction),
@@ -1913,6 +1913,7 @@ const getCachedPurchaseOrders = unstable_cache(
           designUploadedCount,
           designUploaded: designUploadedCount === designItemIds.length,
           designRevisionCount,
+          itemDeadlines: purchaseOrderItems.map((purchaseOrderItem) => ({ name: purchaseOrderItem.name, deadline: purchaseOrderItem.deadline })),
         };
       }),
       total,
@@ -2149,7 +2150,7 @@ export async function getPurchaseOrderDetail(purchaseOrderId: string) {
       designNotes: true,
       notes: true,
       createdAt: true,
-      items: { select: { id: true, position: true, name: true, pola: true, baseColor: true, variationColor: true, garmentType: true, decorationMethods: true }, orderBy: { position: "asc" } },
+      items: { select: { id: true, position: true, name: true, pola: true, baseColor: true, variationColor: true, garmentType: true, decorationMethods: true, deadline: true }, orderBy: { position: "asc" } },
       sizes: { select: { id: true, itemId: true, size: true, quantity: true }, orderBy: { position: "asc" } },
       attachments: { select: { id: true, originalName: true, contentType: true, sizeBytes: true }, orderBy: { createdAt: "asc" } },
       deposit: { select: { amount: true, paidAt: true, reference: true, note: true, proofFileName: true, proofMimeType: true, paymentMethod: { select: { name: true } }, createdBy: { select: { name: true } } } },

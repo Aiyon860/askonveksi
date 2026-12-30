@@ -314,6 +314,7 @@ async function OpportunityContent({ id, initialTab, historyPage, documentId }: {
                         garmentType: purchaseOrder.garmentType,
                         decorationMethods: purchaseOrder.decorationMethods.length ? purchaseOrder.decorationMethods : (purchaseOrder.decorationMethod ? [purchaseOrder.decorationMethod] : []),
                         designNotes: purchaseOrder.designNotes ?? "",
+                        deadline: null,
                         rosterExtraLabel: null,
                         designs: [],
                       }];
@@ -331,7 +332,6 @@ async function OpportunityContent({ id, initialTab, historyPage, documentId }: {
                         sampleSize: purchaseOrder.sampleSize ?? "",
                         designNotes: purchaseOrder.designNotes ?? "",
                         notes: purchaseOrder.notes ?? "",
-                        deadline: dateInputValue(purchaseOrder.deadline),
                         designDeadline: dateInputValue(purchaseOrder.designTask?.deadline ?? null),
                         depositRequired: purchaseOrder.depositRequired,
                         items: poItems.map((poItem, itemIndex) => {
@@ -366,6 +366,7 @@ async function OpportunityContent({ id, initialTab, historyPage, documentId }: {
                             productCategoryId: poItem.productCategoryId ?? "",
                             decorationMethods: poItem.decorationMethods,
                             designNotes: poItem.designNotes ?? "",
+                            deadline: dateInputValue(poItem.deadline) || "",
                             designs: (latestDesign?.attachments ?? []).map((attachment) => ({ id: attachment.id, name: attachment.originalName })),
                             matrix,
                             rosterMode: (itemRoster.length ? "manual" : "none") as "none" | "manual" | "excel",
@@ -635,7 +636,7 @@ function PurchaseOrderSnapshot({ purchaseOrder }: { purchaseOrder: OpportunityDe
         <div><dt className="text-xs text-muted-foreground">Warna variasi</dt><dd className="mt-1">{purchaseOrder.items.length ? purchaseOrder.items.map((poItem) => `${poItem.name}: ${poItem.variationColor ?? "-"}`).join(" · ") : purchaseOrder.variationColor ?? "-"}</dd></div>
         <div><dt className="text-xs text-muted-foreground">Deposit</dt><dd className="mt-1">{purchaseOrder.depositRequired ? "Perlu deposit" : "Tanpa deposit"}</dd></div>
         <div><dt className="text-xs text-muted-foreground">Metode dekorasi</dt><dd className="mt-1">{purchaseOrder.items.length ? purchaseOrder.items.map((poItem) => `${poItem.name}: ${decorationMethodsLabel(poItem.decorationMethods)}`).join(" · ") : decorationMethodsLabel(purchaseOrder.decorationMethods.length ? purchaseOrder.decorationMethods : (purchaseOrder.decorationMethod ? [purchaseOrder.decorationMethod] : []))}</dd></div>
-        <div><dt className="text-xs text-muted-foreground">Deadline produksi</dt><dd className="mt-1">{formatDate(purchaseOrder.deadline)}</dd></div>
+        <div><dt className="text-xs text-muted-foreground">Deadline PO per produk</dt><dd className="mt-1">{purchaseOrder.items.length ? purchaseOrder.items.map((poItem) => `${poItem.name}: ${formatDate(poItem.deadline)}`).join(" · ") : formatDate(purchaseOrder.deadline)}</dd></div>
         <div><dt className="text-xs text-muted-foreground">Total jumlah</dt><dd className="mt-1 font-mono">{total}</dd></div>
         <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">Catatan desain</dt><dd className="mt-1 whitespace-pre-wrap">{purchaseOrder.designNotes ?? "-"}</dd></div>
         <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">Catatan lain</dt><dd className="mt-1 whitespace-pre-wrap">{purchaseOrder.notes ?? "-"}</dd></div>
@@ -651,7 +652,7 @@ function PurchaseOrderSnapshot({ purchaseOrder }: { purchaseOrder: OpportunityDe
               <div key={poItem.id} className="rounded-lg border-2 border-primary/25 bg-primary/[0.04] p-3">
                 <div className="mb-3 flex flex-wrap items-center gap-2">
                   <span className="rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">{poItem.name}</span>
-                  <span className="text-xs text-muted-foreground">{decorationMethodsLabel(poItem.decorationMethods)} · Warna {poItem.baseColor ?? purchaseOrder.baseColor ?? purchaseOrder.color ?? "-"}{poItem.variationColor ? ` / ${poItem.variationColor}` : ""} · Total {itemTotal.toLocaleString("id-ID")}</span>
+                  <span className="text-xs text-muted-foreground">{decorationMethodsLabel(poItem.decorationMethods)} · Warna {poItem.baseColor ?? purchaseOrder.baseColor ?? purchaseOrder.color ?? "-"}{poItem.variationColor ? ` / ${poItem.variationColor}` : ""} · Deadline {formatDate(poItem.deadline)} · Total {itemTotal.toLocaleString("id-ID")}</span>
                 </div>
                 {itemIsAccessory ? (
                   <p className="text-sm">Jumlah produk: <span className="font-mono">{itemTotal.toLocaleString("id-ID")}</span></p>

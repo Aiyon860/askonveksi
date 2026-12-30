@@ -37,7 +37,7 @@ type PurchaseOrderPdfData = {
   snapshotBusinessEmail: string | null;
   snapshotBusinessAddress: string | null;
   opportunity: { customer: { name: string; companyName: string | null } };
-  items: Array<{ id: string; name: string; pola: string | null; material: string | null; baseColor: string | null; variationColor: string | null; garmentType: GarmentType | null; decorationMethods: string[]; designNotes: string | null; penjahitDeadline: Date | null; sampleQty: number; sampleSize: string | null; sampleSleeve: "PENDEK" | "PANJANG" | null; sampleName: string | null; rosterExtraLabel: string | null; productCategory: { name: string } | null }>;
+  items: Array<{ id: string; name: string; pola: string | null; material: string | null; baseColor: string | null; variationColor: string | null; garmentType: GarmentType | null; decorationMethods: string[]; designNotes: string | null; deadline: Date | null; penjahitDeadline: Date | null; sampleQty: number; sampleSize: string | null; sampleSleeve: "PENDEK" | "PANJANG" | null; sampleName: string | null; rosterExtraLabel: string | null; productCategory: { name: string } | null }>;
   sizes: Array<{ itemId: string; size: string; sleeveLength: "PENDEK" | "PANJANG"; quantity: number }>;
   rosterEntries: Array<{ itemId: string; memberId: string; name: string; jabatan?: string | null; size: string; sleeveLength: "PENDEK" | "PANJANG" }>;
 };
@@ -264,12 +264,14 @@ export async function createPurchaseOrderPdf(
     const trimmedVariation = variationColor?.trim() || "";
 
     // Varian penjahit (Sprint 11 R3): sel Deadline hanya berisi deadline penjahit per item
-    // (null tampil "-"); lembar tunggal memakai satu-satunya produk. Varian customer tetap deadline PO.
+    // (null tampil "-"); lembar tunggal memakai satu-satunya produk.
+    // Varian customer memakai deadline PO per produk (null tampil "-").
     const penjahitItem = item ?? (variant === "penjahit" && data.items.length === 1 ? data.items[0] : null);
+    const customerDeadline = sheetItem ? sheetItem.deadline : data.deadline;
     const deadlineCell: HeaderCell =
       variant === "penjahit"
         ? { label: "Deadline", value: formatDate(penjahitItem?.penjahitDeadline ?? null), highlight: true }
-        : { label: "Deadline", value: formatDate(data.deadline), highlight: true };
+        : { label: "Deadline", value: formatDate(customerDeadline), highlight: true };
 
     const rows: [HeaderCell, HeaderCell][] = [
       [

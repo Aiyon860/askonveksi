@@ -836,6 +836,8 @@ model PurchaseOrderItem {
   garmentType        GarmentType?
   decorationMethods  String[]                  @default([])
   designNotes        String?                   @db.Text
+  // Deadline PO per produk (opsional, dicetak di PDF customer & disinkronkan ke Work Order item ini).
+  deadline           DateTime?                 @db.Date
   // Sprint 11 (R3): deadline penjahit per produk.
   penjahitDeadline   DateTime?                 @db.Date
   // Sampel per produk: hanya dipakai PDF penjahit (baris NOTE); qty 0 = tanpa sample (ukuran & lengan kosong).
