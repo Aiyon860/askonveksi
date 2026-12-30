@@ -81,7 +81,7 @@ export async function ensureProductionWorkOrder(tx: Tx, actor: { id: string }, s
           garmentType: true,
           productName: true,
           deadline: true,
-          items: { select: { id: true, name: true, garmentType: true }, orderBy: { position: "asc" } },
+          items: { select: { id: true, name: true, garmentType: true, deadline: true }, orderBy: { position: "asc" } },
           sizes: { select: { itemId: true, quantity: true } },
         },
       },
@@ -99,8 +99,8 @@ export async function ensureProductionWorkOrder(tx: Tx, actor: { id: string }, s
   // Satu WO per item PO (itemId "" = PO lawas satu produk). Rute ikut jenis tiap item.
   const poGarmentType = order.purchaseOrder.garmentType;
   const items = order.purchaseOrder.items.length
-    ? order.purchaseOrder.items.map((item) => ({ id: item.id, name: item.name, garmentType: item.garmentType ?? poGarmentType }))
-    : [{ id: "", name: order.purchaseOrder.productName, garmentType: poGarmentType }];
+    ? order.purchaseOrder.items.map((item) => ({ id: item.id, name: item.name, garmentType: item.garmentType ?? poGarmentType, deadline: item.deadline }))
+    : [{ id: "", name: order.purchaseOrder.productName, garmentType: poGarmentType, deadline: null }];
   const existingByItem = new Map(order.productionWorkOrders.map((wo) => [wo.purchaseOrderItemId ?? "", wo]));
   const created: Array<{ id: string; workOrderNo: string }> = [];
   for (const item of items) {
@@ -122,7 +122,8 @@ export async function ensureProductionWorkOrder(tx: Tx, actor: { id: string }, s
       garmentType: item.garmentType ?? poGarmentType,
       productName: item.name,
       quantity,
-      deadline: order.purchaseOrder.deadline,
+      // Deadline item PO dipakai bila terisi; item tanpa deadline mengikuti header PO.
+      deadline: item.deadline ?? order.purchaseOrder.deadline,
     }));
   }
   return created;

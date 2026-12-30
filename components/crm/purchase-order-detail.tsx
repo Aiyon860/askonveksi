@@ -75,7 +75,7 @@ export function PurchaseOrderDetail({
                 {detail.items.length
                   ? <Info label="Warna" value={detail.items.map((poItem) => `${poItem.name}: ${poItem.baseColor ?? detail.color ?? "-"}${poItem.variationColor ? ` / ${poItem.variationColor}` : ""}`).join(" · ")} />
                   : <Info label="Warna" value={detail.color ?? "-"} />}
-                <Info label="Deadline produksi" value={formatDate(detail.deadline)} />
+                <Info label="Deadline PO per produk" value={detail.items.length ? detail.items.map((poItem) => `${poItem.name}: ${formatDate(poItem.deadline)}`).join(" · ") : formatDate(detail.deadline)} />
                 <Info label="Tanggal dibuat" value={formatDate(detail.createdAt)} />
                 <div><dt className="text-xs text-muted-foreground">Deposit</dt><dd className="mt-1"><DepositStatus paid={detail.deposit !== null} amount={detail.deposit?.amount ?? null} /></dd></div>
                 <Info label="Tanggal deposit" value={detail.deposit ? formatDate(detail.deposit.paidAt, true) : "-"} />
@@ -106,7 +106,7 @@ export function PurchaseOrderDetail({
                     <div key={poItem.id} className="rounded-lg border-2 border-primary/25 bg-primary/[0.04] p-3">
                       <div className="mb-3 flex flex-wrap items-center gap-2">
                         <span className="rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground">{poItem.name}</span>
-                        <span className="text-xs text-muted-foreground">Total {itemTotal.toLocaleString("id-ID")}</span>
+                        <span className="text-xs text-muted-foreground">Deadline {formatDate(poItem.deadline)} · Total {itemTotal.toLocaleString("id-ID")}</span>
                       </div>
                       {itemIsAccessory ? null : (
                       <Table>

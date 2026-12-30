@@ -35,6 +35,15 @@ function dateValue(value: string) {
   return date;
 }
 
+/** Header PO menyimpan deadline paling awal dari deadline PO per produk (kolom turunan). */
+function earliestDeadline(values: Array<string | Date | null | undefined>) {
+  const dates = values
+    .map((value) => (value instanceof Date ? value : value ? dateValue(value) : null))
+    .filter((date): date is Date => date !== null);
+  if (!dates.length) return null;
+  return new Date(Math.min(...dates.map((date) => date.getTime())));
+}
+
 /** Ganti segmen nama produk di kop dokumen saat produk di-rename, tanpa menimpa isian bebas lain. */
 function syncDocumentProductNames(value: string, renames: Map<string, string>) {
   if (!value || !renames.size) return value;
@@ -81,7 +90,7 @@ export async function correctPurchaseOrderAction(formData: FormData) {
         instansi: true,
         customerReference: true,
         deadline: true,
-        items: { orderBy: { position: "asc" }, select: { id: true, name: true, pola: true } },
+        items: { orderBy: { position: "asc" }, select: { id: true, name: true, pola: true, deadline: true } },
         designTask: { select: { id: true, deadline: true } },
         rosterEntries: {
           orderBy: { position: "asc" },
@@ -151,7 +160,8 @@ export async function correctPurchaseOrderAction(formData: FormData) {
 
     addDiff("instansi", auditFieldLabel("instansi"), purchaseOrder.instansi, parsed.data.instansi);
     addDiff("customerReference", auditFieldLabel("customerReference"), purchaseOrder.customerReference, parsed.data.customerReference ?? null);
-    addDiff("deadline", auditFieldLabel("deadline"), dateText(purchaseOrder.deadline), parsed.data.deadline ?? null);
+    const nextHeaderDeadline = earliestDeadline(purchaseOrder.items.map((item) => item.deadline));
+    addDiff("deadline", auditFieldLabel("deadline"), dateText(purchaseOrder.deadline), dateText(nextHeaderDeadline));
     addDiff(
       "designDeadline",
       auditFieldLabel("designDeadline"),
@@ -178,7 +188,7 @@ export async function correctPurchaseOrderAction(formData: FormData) {
 
     if (!diffs.length) throw new UserFacingError("Tidak ada perubahan untuk disimpan.");
 
-    const deadlineChanged = dateText(purchaseOrder.deadline) !== (parsed.data.deadline ?? null);
+    const deadlineChanged = dateText(purchaseOrder.deadline) !== dateText(nextHeaderDeadline);
     const opportunityId = await prisma.$transaction(async (tx) => {
       const guarded = await tx.purchaseOrder.updateMany({
         where: { id: purchaseOrder.id, version: parsed.data.version, status: "AGREED" },
@@ -186,7 +196,7 @@ export async function correctPurchaseOrderAction(formData: FormData) {
           version: { increment: 1 },
           instansi: parsed.data.instansi,
           customerReference: parsed.data.customerReference ?? null,
-          deadline: parsed.data.deadline ? dateValue(parsed.data.deadline) : null,
+          deadline: nextHeaderDeadline,
         },
       });
       if (guarded.count !== 1) {
@@ -218,17 +228,25 @@ export async function correctPurchaseOrderAction(formData: FormData) {
       // produksi mengikuti koreksi PO. WO selesai/batal tidak diubah (arsip).
       // Deadline PO dikosongkan: WO tetap memakai tanggal lama (kolom WO tidak nullable).
       let syncedWorkOrders: string[] = [];
-      if (deadlineChanged && parsed.data.deadline) {
+      if (deadlineChanged && nextHeaderDeadline) {
+        const deadline = nextHeaderDeadline;
+        const itemDeadlineById = new Map(purchaseOrder.items.map((item) => [item.id, item.deadline] as const));
         const workOrders = await tx.productionWorkOrder.findMany({
           where: { status: "ACTIVE", salesOrder: { purchaseOrderId: purchaseOrder.id } },
-          select: { id: true, workOrderNo: true },
+          select: { id: true, workOrderNo: true, purchaseOrderItemId: true, deadline: true },
         });
-        if (workOrders.length) {
-          const deadline = dateValue(parsed.data.deadline);
+        const updates = workOrders
+          .map((workOrder) => ({
+            workOrder,
+            // Deadline item yang terisi tetap dipakai; item tanpa deadline mengikuti header.
+            deadline: (workOrder.purchaseOrderItemId ? itemDeadlineById.get(workOrder.purchaseOrderItemId) : null) ?? deadline,
+          }))
+          .filter(({ workOrder, deadline: target }) => dateText(workOrder.deadline) !== dateText(target));
+        if (updates.length) {
           await Promise.all(
-            workOrders.map((workOrder) => tx.productionWorkOrder.update({ where: { id: workOrder.id }, data: { deadline } })),
+            updates.map(({ workOrder, deadline: target }) => tx.productionWorkOrder.update({ where: { id: workOrder.id }, data: { deadline: target } })),
           );
-          syncedWorkOrders = workOrders.map((workOrder) => workOrder.workOrderNo);
+          syncedWorkOrders = updates.map(({ workOrder }) => workOrder.workOrderNo);
         }
       }
 
@@ -301,6 +319,7 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
         baseColor: text(`${prefix}baseColor`),
         variationColor: text(`${prefix}variationColor`),
         designNotes: text(`${prefix}designNotes`),
+        deadline: text(`${prefix}deadline`),
         rosterExtraLabel: text(`${prefix}rosterExtraLabel`),
         roster: Array.from({ length: Math.max(rosterMemberIds.length, rosterNames.length, rosterJabatans.length) }, (_, row) => ({
           memberId: rosterMemberIds[row],
@@ -362,6 +381,7 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
             baseColor: true,
             variationColor: true,
             designNotes: true,
+            deadline: true,
             rosterExtraLabel: true,
           },
         },
@@ -442,7 +462,6 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
     addDiff("namaPOPenjahit", auditFieldLabel("namaPOPenjahit"), purchaseOrder.namaPOPenjahit, nextNamaPOPenjahit || null);
     addDiff("instansi", auditFieldLabel("instansi"), purchaseOrder.instansi, parsed.data.instansi);
     addDiff("orderDate", auditFieldLabel("orderDate"), dateText(purchaseOrder.orderDate), parsed.data.orderDate ?? null);
-    addDiff("deadline", auditFieldLabel("deadline"), dateText(purchaseOrder.deadline), parsed.data.deadline ?? null);
     addDiff("designDeadline", auditFieldLabel("designDeadline"), dateText(purchaseOrder.designTask?.deadline ?? null), purchaseOrder.designTask ? parsed.data.designDeadline ?? null : null);
     addDiff("sampleSize", auditFieldLabel("sampleSize"), purchaseOrder.sampleSize, parsed.data.sampleSize ?? null);
     addDiff("notes", auditFieldLabel("notes"), purchaseOrder.notes, parsed.data.notes ?? null);
@@ -467,6 +486,7 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
       addDiff("baseColor", `Warna dasar ${current.name}`, current.baseColor, item.baseColor);
       addDiff("variationColor", `Warna variasi ${current.name}`, current.variationColor, item.variationColor || null);
       addDiff("designNotes", `Catatan desain ${current.name}`, current.designNotes, item.designNotes || null);
+      addDiff("deadline", `Deadline PO ${current.name}`, dateText(current.deadline), item.deadline ?? null);
       addDiff("rosterExtraLabel", `Label kolom roster ${current.name}`, effectiveRosterExtraLabel(current.rosterExtraLabel), effectiveRosterExtraLabel(item.rosterExtraLabel));
       item.roster.forEach((row, rowIndex) => {
         const existing = (rosterByItem.get(current.id) ?? [])[rowIndex];
@@ -481,8 +501,14 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
 
     if (!diffs.length && !designUploads.length) throw new UserFacingError("Tidak ada perubahan untuk disimpan.");
 
-    const deadline = parsed.data.deadline ? dateValue(parsed.data.deadline) : null;
-    const deadlineChanged = dateText(purchaseOrder.deadline) !== (parsed.data.deadline ?? null);
+    const deadline = earliestDeadline(parsed.data.items.map((item) => item.deadline));
+    const deadlineChanged = dateText(purchaseOrder.deadline) !== dateText(deadline);
+    const itemDeadlineById = new Map<string, Date | null>();
+    parsed.data.items.forEach((item, position) => {
+      const current = matchedItems[position];
+      if (current) itemDeadlineById.set(current.id, item.deadline ? dateValue(item.deadline) : null);
+    });
+    const itemDeadlineChanged = matchedItems.some((current, position) => dateText(current.deadline) !== (parsed.data.items[position]?.deadline ?? null));
     const firstItem = parsed.data.items[0];
     const storage = erpStorage(PO_DESIGNS_BUCKET);
     const uploadedPaths: string[] = [];
@@ -540,6 +566,7 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
             baseColor: item.baseColor,
             variationColor: item.variationColor || null,
             designNotes: item.designNotes ?? null,
+            deadline: item.deadline ? dateValue(item.deadline) : null,
             rosterExtraLabel: rosterExtraLabelOrNull(item.rosterExtraLabel),
           },
         });
@@ -602,16 +629,25 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
       }
 
       // Work Order sudah memakai deadline lama; samakan agar jadwal produksi mengikuti PO.
-      // Deadline PO dikosongkan: WO tetap memakai tanggal lama (kolom WO tidak nullable).
+      // Deadline item dipakai bila terisi; item tanpa deadline mengikuti deadline header.
+      // Bila keduanya kosong, WO tetap memakai tanggal lama (kolom WO tidak nullable).
       let syncedWorkOrders: string[] = [];
-      if (deadlineChanged && deadline) {
+      if (deadlineChanged || itemDeadlineChanged) {
         const workOrders = await tx.productionWorkOrder.findMany({
           where: { status: "ACTIVE", salesOrder: { purchaseOrderId: purchaseOrder.id } },
-          select: { id: true, workOrderNo: true },
+          select: { id: true, workOrderNo: true, purchaseOrderItemId: true, deadline: true },
         });
-        if (workOrders.length) {
-          await Promise.all(workOrders.map((workOrder) => tx.productionWorkOrder.update({ where: { id: workOrder.id }, data: { deadline } })));
-          syncedWorkOrders = workOrders.map((workOrder) => workOrder.workOrderNo);
+        const updates = workOrders
+          .map((workOrder) => ({
+            workOrder,
+            deadline: (workOrder.purchaseOrderItemId ? itemDeadlineById.get(workOrder.purchaseOrderItemId) : null) ?? deadline,
+          }))
+          .filter((entry): entry is { workOrder: (typeof workOrders)[number]; deadline: Date } => entry.deadline !== null && dateText(entry.workOrder.deadline) !== dateText(entry.deadline));
+        if (updates.length) {
+          await Promise.all(
+            updates.map(({ workOrder, deadline: target }) => tx.productionWorkOrder.update({ where: { id: workOrder.id }, data: { deadline: target } })),
+          );
+          syncedWorkOrders = updates.map(({ workOrder }) => workOrder.workOrderNo);
         }
       }
 
@@ -645,7 +681,7 @@ export async function updatePurchaseOrderInPlaceAction(_prevState: FormActionSta
     revalidatePath("/crm/purchase-orders");
     revalidateTag("purchase-orders", { expire: 0 });
     revalidatePath(`/crm/peluang/${opportunityId}`);
-    if (deadlineChanged) {
+    if (deadlineChanged || itemDeadlineChanged) {
       revalidatePath("/produksi");
       revalidateTag("production-board", { expire: 0 });
     }

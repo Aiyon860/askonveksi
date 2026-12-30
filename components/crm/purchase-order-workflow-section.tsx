@@ -24,6 +24,8 @@ export type PurchaseOrderItemDraftValues = {
   productCategoryId: string;
   decorationMethods: string[];
   designNotes: string;
+  /** Deadline PO per produk (opsional, format YYYY-MM-DD; kosong = tanpa deadline). */
+  deadline: string;
   /** Gambar desain customer terakhir, ditampilkan saat Edit PO disepakati. */
   designs?: Array<{ id: string; name: string }>;
   matrix: Record<string, number>;
@@ -46,7 +48,6 @@ type PurchaseOrderDraftValues = {
   sampleSize: string;
   designNotes: string;
   notes: string;
-  deadline: string;
   designDeadline: string;
   depositRequired: boolean;
   items: PurchaseOrderItemDraftValues[];

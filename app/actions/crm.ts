@@ -165,6 +165,15 @@ function optionalDate(value?: string) {
   return date;
 }
 
+/** Header PO menyimpan deadline paling awal dari deadline PO per produk (kolom turunan). */
+function earliestItemDeadline(items: Array<{ deadline?: string | null }>) {
+  const dates = items
+    .map((item) => optionalDate(item.deadline ?? undefined))
+    .filter((date): date is Date => date !== null);
+  if (!dates.length) return null;
+  return new Date(Math.min(...dates.map((date) => date.getTime())));
+}
+
 function jakartaDateTime(value?: string) {
   if (!value) return null;
   const zoned = /(?:Z|[+-]\d{2}:\d{2})$/.test(value) ? value : `${value}:00+07:00`;
@@ -281,13 +290,12 @@ async function purchaseOrderSnapshot(tx: Tx, purchaseOrderId: string): Promise<D
       sampleSize: true,
       designNotes: true,
       notes: true,
-      deadline: true,
       depositRequired: true,
       agreedAt: true,
       designSentAt: true,
       customerConfirmedAt: true,
       designTask: { select: { deadline: true } },
-      items: { orderBy: { position: "asc" }, select: { name: true, material: true, baseColor: true, variationColor: true, decorationMethods: true } },
+      items: { orderBy: { position: "asc" }, select: { name: true, material: true, baseColor: true, variationColor: true, decorationMethods: true, deadline: true } },
       sizes: { select: { size: true, quantity: true } },
     },
   });
@@ -310,7 +318,6 @@ async function purchaseOrderSnapshot(tx: Tx, purchaseOrderId: string): Promise<D
     sampleSize: purchaseOrder.sampleSize ?? null,
     designNotes: purchaseOrder.designNotes ?? null,
     notes: purchaseOrder.notes ?? null,
-    deadline: purchaseOrder.deadline ? formatDate(purchaseOrder.deadline) : null,
     designDeadline: purchaseOrder.designTask?.deadline ? formatDate(purchaseOrder.designTask.deadline) : null,
     depositRequired: formatCurrency(purchaseOrder.depositRequired),
     items: purchaseOrder.items.length
@@ -318,7 +325,7 @@ async function purchaseOrderSnapshot(tx: Tx, purchaseOrderId: string): Promise<D
           .map((item, index) => {
             // Warna ikut produk: perubahan warna per produk muncul di riwayat revisi.
             const color = item.variationColor ? `${item.baseColor ?? "-"} / ${item.variationColor}` : item.baseColor;
-            const parts = [item.material, color, item.decorationMethods.length ? item.decorationMethods.join(", ") : null].filter(Boolean);
+            const parts = [item.material, color, item.decorationMethods.length ? item.decorationMethods.join(", ") : null, item.deadline ? `deadline ${formatDate(item.deadline)}` : null].filter(Boolean);
             return `${index + 1}. ${item.name}${parts.length ? ` (${parts.join(" · ")})` : ""}`;
           })
           .join("; ")
@@ -557,6 +564,7 @@ function purchaseOrderInput(formData: FormData) {
       productCategoryId: formValue(formData, `${prefix}productCategoryId`) || undefined,
       decorationMethods: formData.getAll(`${prefix}decorationMethod`).map((value) => String(value)),
       designNotes: formValue(formData, `${prefix}designNotes`),
+      deadline: formValue(formData, `${prefix}deadline`),
       rosterExtraLabel: formValue(formData, `${prefix}rosterExtraLabel`),
       rosterMode: formValue(formData, `${prefix}rosterMode`),
       sizes: Array.from({ length: Math.max(sizeIds.length, quantities.length) }, (_, index) => ({
@@ -636,6 +644,7 @@ type ParsedPoItem = {
   productCategoryId?: string;
   decorationMethods: string[];
   designNotes?: string | null;
+  deadline?: string;
   rosterExtraLabel?: string | null;
   sizes: Array<{ sizeId: string; sleeveLength: "PENDEK" | "PANJANG"; quantity: number }>;
   rosterMode: "none" | "manual" | "excel";
@@ -2098,7 +2107,7 @@ export async function createPurchaseOrderDraftAction(_prevState: FormActionState
             sampleSize: category.garmentType === "JERSEY" ? parsed.data.sampleSize : null,
             designNotes: parsed.data.designNotes,
             notes: parsed.data.notes,
-            deadline: optionalDate(parsed.data.deadline),
+            deadline: earliestItemDeadline(parsed.data.items),
             depositRequired: parsed.data.depositRequired,
             designTask: {
               create: {
@@ -2120,6 +2129,7 @@ export async function createPurchaseOrderDraftAction(_prevState: FormActionState
                 garmentType: itemCategories[position]?.garmentType ?? category.garmentType,
                 decorationMethods: [...new Set(item.decorationMethods)],
                 designNotes: item.designNotes,
+                deadline: optionalDate(item.deadline),
                 rosterExtraLabel: rosterExtraLabelOrNull(item.rosterExtraLabel),
               })),
             },
@@ -2184,7 +2194,7 @@ export async function updatePurchaseOrderDraftAction(_prevState: FormActionState
             sampleSize: category.garmentType === "JERSEY" ? parsed.data.sampleSize : null,
             designNotes: parsed.data.designNotes,
             notes: parsed.data.notes,
-            deadline: optionalDate(parsed.data.deadline),
+            deadline: earliestItemDeadline(parsed.data.items),
             depositRequired: parsed.data.depositRequired,
             version: { increment: 1 },
           },
@@ -2228,6 +2238,7 @@ export async function updatePurchaseOrderDraftAction(_prevState: FormActionState
             garmentType: itemCategories[position]?.garmentType ?? category.garmentType,
             decorationMethods: [...new Set(item.decorationMethods)],
             designNotes: item.designNotes ?? null,
+            deadline: optionalDate(item.deadline),
             rosterExtraLabel: rosterExtraLabelOrNull(item.rosterExtraLabel),
           })),
         });
@@ -2890,7 +2901,7 @@ export async function createPurchaseOrderRevisionAction(_prevState: FormActionSt
             sampleSize: category.garmentType === "JERSEY" ? parsed.data.sampleSize : null,
             designNotes: parsed.data.designNotes,
             notes: parsed.data.notes,
-            deadline: optionalDate(parsed.data.deadline),
+            deadline: earliestItemDeadline(parsed.data.items),
             depositRequired: parsed.data.depositRequired,
             designTask: {
               create: {
@@ -2917,6 +2928,7 @@ export async function createPurchaseOrderRevisionAction(_prevState: FormActionSt
                 garmentType: itemCategories[position]?.garmentType ?? category.garmentType,
                 decorationMethods: [...new Set(item.decorationMethods)],
                 designNotes: item.designNotes,
+                deadline: optionalDate(item.deadline),
                 rosterExtraLabel: rosterExtraLabelOrNull(item.rosterExtraLabel),
                 // Gambar penjahit disalin per identitas produk (path sama, item baru).
                 designs: {
